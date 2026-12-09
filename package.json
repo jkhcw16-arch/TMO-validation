@@ -1,5 +1,5 @@
 {
-  "name": "@jamiekinney/tmo-validation",
+  "name": "@jkhcw16-arch/tmo-validation",
   "private": true,
   "type": "module",
   "scripts": "mutation:ed": "stryker run stryker.ed.config.mjs",
