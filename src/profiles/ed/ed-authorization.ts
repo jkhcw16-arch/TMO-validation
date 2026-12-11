@@ -217,6 +217,8 @@ export function validateEDAuthorizationRecord(
       issues.push(validationIssue(authorization, "ED_AUTH_REFERENCE_MISSING", `Scoped data source does not resolve: ${id}.`));
     } else if (resource.type !== "EDDataSource") {
       issues.push(validationIssue(authorization, "ED_AUTH_REFERENCE_TYPE", `Scoped data source must be EDDataSource: ${id}.`));
+    } else if (resource.matterId !== authorization.matterId) {
+      issues.push(validationIssue(authorization, "ED_AUTH_SCOPE", `Scoped data source belongs to another matter: ${id}.`));
     }
   }
 
@@ -226,6 +228,8 @@ export function validateEDAuthorizationRecord(
       issues.push(validationIssue(authorization, "ED_AUTH_REFERENCE_MISSING", `Scoped custodian does not resolve: ${id}.`));
     } else if (resource.type !== "EDCustodian") {
       issues.push(validationIssue(authorization, "ED_AUTH_REFERENCE_TYPE", `Scoped custodian must be EDCustodian: ${id}.`));
+    } else if (resource.matterId !== authorization.matterId) {
+      issues.push(validationIssue(authorization, "ED_AUTH_SCOPE", `Scoped custodian belongs to another matter: ${id}.`));
     }
   }
 
