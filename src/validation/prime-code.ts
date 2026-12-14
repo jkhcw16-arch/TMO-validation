@@ -1,4 +1,4 @@
-import { FailureCode, invalid, VALID, ValidationResult } from "./result";
+import { FailureCode, invalid, VALID, ValidationResult } from "./result.js";
 
 export interface PrimeCode {
   composite: bigint;

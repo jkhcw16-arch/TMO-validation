@@ -1,4 +1,4 @@
-import { FailureCode, indeterminate, invalid, VALID, ValidationResult } from "./result";
+import { FailureCode, indeterminate, invalid, VALID, ValidationResult } from "./result.js";
 export interface RotationWitness { angle:number; axis:string; designatedAxis:string; squareIsIdentity:boolean; preCode:bigint; postCode:bigint; invariantPreserved:boolean; domainComplete:boolean; }
 export const canonicalAngle = (a:number):number => ((a % 360) + 360) % 360;
 export function validateHalfTurn(w:RotationWitness):ValidationResult {
