@@ -1,4 +1,4 @@
-import { FailureCode, indeterminate, invalid, VALID, ValidationResult } from "./result";
+import { FailureCode, indeterminate, invalid, VALID, ValidationResult } from "./result.js";
 export type Edge = readonly [string, string];
 
 export function validateTriangle(vertices: readonly string[], edges: readonly Edge[]): ValidationResult {
