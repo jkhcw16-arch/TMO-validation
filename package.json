@@ -2,10 +2,10 @@
   "name": "@jkhcw16-arch/tmo-validation",
   "private": true,
   "type": "module",
-  "scripts": "mutation:ed": "stryker run stryker.ed.config.mjs",
-   "mutation:ed:log": "stryker run stryker.ed.config.mjs",                                     
-   "reporters clear. -text,progress",
-    "quality:ed": "vitest run test/ed && npm run mutation:ed"
+  "scripts": {
+    "mutation:ed": "stryker run stryker.ed.config.mjs",
+    "mutation:ed:log": "stryker run stryker.ed.config.mjs --reporters text,progress",
+    "quality:ed": "vitest run test/ed && npm run mutation:ed",
     "clean": "rm -rf coverage .vitest",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -22,11 +22,11 @@
     "provenance:published": "./scripts/verify-provenance.sh"
   },
   "devDependencies": {
-    "@types/node": "latest",
-    "@vitest/coverage-v8": "latest",
-    "fast-check": "latest",
-    "typescript": "latest",
-    "vitest": "latest"
+    "@types/node": "26.6.6",
+    "@vitest/coverage-v8": "5.1.0",
+    "fast-check": "4.10.2",
+    "typescript": "7.0.2",
+    "vitest": "5.1.0"
   },
   "version": "1.0.0",
   "description": "TMO validation primitives and property-tested invariants",
