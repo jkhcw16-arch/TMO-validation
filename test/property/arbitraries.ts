@@ -11,7 +11,12 @@ export const validTriangleArb = fc.uniqueArray(vertexArb,{minLength:3,maxLength:
 export const validPrimeCodeArb = fc.uniqueArray(smallPrimeArb,{minLength:1,maxLength:8}).chain(primes =>
   fc.array(roleArb,{minLength:primes.length,maxLength:primes.length}).map(roles => {
     let composite=1n; const mapping=new Map<number,number>();
-    primes.forEach((p,i)=>{ composite*=BigInt(p)**BigInt(roles[i]); mapping.set(i,p); });
+    primes.forEach((p,i)=>{
+      const role = roles[i];
+      if (role === undefined) throw new Error("Generator produced a missing role coordinate");
+      composite *= BigInt(p) ** BigInt(role);
+      mapping.set(i,p);
+    });
     return {composite,primes,roles,mapping} satisfies PrimeCode;
   })
 );
