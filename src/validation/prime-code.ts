@@ -22,6 +22,11 @@ export function validateCode(code: PrimeCode): ValidationResult {
   if (!roles.every((r) => Number.isInteger(r) && (r === 1 || r === 2))) return invalid(FailureCode.SEMANTIC, "Invalid role");
   for (let i = 0; i < primes.length; i++) if (mapping.get(i) !== primes[i]) return invalid(FailureCode.CONFLICT, "Mapping mismatch");
   let reconstructed = 1n;
-  for (let i = 0; i < primes.length; i++) reconstructed *= BigInt(primes[i]) ** BigInt(roles[i]);
+  for (let i = 0; i < primes.length; i++) {
+    const prime = primes[i];
+    const role = roles[i];
+    if (prime === undefined || role === undefined) return invalid(FailureCode.SCHEMA, "Missing prime or role coordinate");
+    reconstructed *= BigInt(prime) ** BigInt(role);
+  }
   return reconstructed === composite ? VALID : invalid(FailureCode.CONFLICT, "Composite mismatch");
 }
