@@ -10,7 +10,7 @@ export const validTriangleArb = fc.uniqueArray(vertexArb,{minLength:3,maxLength:
   if (a === undefined || b === undefined || c === undefined) {
     throw new Error("Missing triangle vertex");
   }
-  return { vertices:[a,b,c], edges:[[a,b],[b,c],[c,a]] as const };
+  return { vertices:[a,b,c] as const, edges:[[a,b],[b,c],[c,a]] as const };
 });
 
 export const validPrimeCodeArb = fc.uniqueArray(smallPrimeArb,{minLength:1,maxLength:8}).chain(primes =>
