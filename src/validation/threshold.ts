@@ -1,4 +1,4 @@
-import { FailureCode, indeterminate, invalid, VALID, ValidationResult } from "./result";
+import { FailureCode, indeterminate, invalid, VALID, ValidationResult } from "./result.js";
 
 export function validateThreshold(measure: number | undefined, threshold: number | undefined, edge?: 0 | 1): ValidationResult {
   if (measure === undefined || threshold === undefined) return indeterminate(FailureCode.MISSING);
