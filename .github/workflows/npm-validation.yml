@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [core-repair-restored, main]
+    branches: [core-repair-restored, core-package-repair, main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,3 +22,34 @@ jobs:
       - run: npm run build
       - run: npm run ci
       - run: npm run test:property
+      - name: Verify installed package
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          npm pack --pack-destination "$tmp"
+          mkdir "$tmp/consumer"
+          cd "$tmp/consumer"
+          printf '{"private":true,"type":"module"}\n' > package.json
+          npm install --offline --ignore-scripts --no-audit --no-fund "$tmp/"*.tgz
+          cat > smoke.mjs <<'EOF'
+          import assert from 'node:assert/strict';
+          import { Status, validateTriangle, validateClosure, validateCode, validateThreshold, validateHalfTurn, digest } from '@jamiekinney/tmo-validation';
+          assert.equal(validateTriangle(['a','b','c'],[['a','b'],['b','c'],['c','a']]).status, Status.VALID);
+          assert.equal(validateClosure([0,0,0]).status, Status.VALID);
+          assert.equal(validateCode({composite:2n,primes:[2],roles:[1],mapping:new Map([[0,2]])}).status, Status.VALID);
+          assert.equal(validateThreshold(1,1,0).status, Status.VALID);
+          assert.equal(validateHalfTurn({angle:180,axis:'A',designatedAxis:'A',squareIsIdentity:true,preCode:2n,postCode:2n,invariantPreserved:true,domainComplete:true}).status, Status.VALID);
+          assert.equal(digest({a:1}).length,64);
+          EOF
+          node smoke.mjs
+          cat > contract.mts <<'EOF'
+          import { Status, validateCode, type PrimeCode, type ValidationResult } from '@jamiekinney/tmo-validation';
+          const code: PrimeCode = {composite:2n,primes:[2],roles:[1],mapping:new Map([[0,2]])};
+          const result: ValidationResult = validateCode(code);
+          const status: Status = result.status;
+          // @ts-expect-error composite must be bigint
+          validateCode({...code,composite:2});
+          EOF
+          "$GITHUB_WORKSPACE/node_modules/.bin/tsc" --noEmit --strict --target ES2022 --module NodeNext --moduleResolution NodeNext contract.mts
