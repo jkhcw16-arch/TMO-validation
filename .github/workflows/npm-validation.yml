@@ -58,4 +58,6 @@ jobs:
           // @ts-expect-error composite must be bigint
           validateCode({...code,composite:2});
           EOF
-          "$GITHUB_WORKSPACE/node_modules/.bin/tsc" --noEmit --strict --target ES2022 --module NodeNext --moduleResolution NodeNext contract.mts
+          mkdir -p node_modules/@types
+          ln -s "$GITHUB_WORKSPACE/node_modules/@types/node" node_modules/@types/node
+          "$GITHUB_WORKSPACE/node_modules/.bin/tsc" --types node --noEmit --strict --target ES2022 --module NodeNext --moduleResolution NodeNext contract.mts
