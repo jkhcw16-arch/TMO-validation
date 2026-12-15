@@ -6,3 +6,5 @@ export * from "./rotation.js";
 export * from "./threshold.js";
 export * from "./signed-audit.js";
 export * from "./audit-lineage.js";
+export * from "./audit-checkpoint.js";
+export * from "./sqlite-checkpoint.js";
