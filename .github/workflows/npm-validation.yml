@@ -48,6 +48,11 @@ jobs:
           const audit = signAudit({ example: 1 }, privateKey);
           assert.equal(verifyAudit(JSON.parse(JSON.stringify(audit)), publicKey), true);
           assert.equal(verifyAudit({...audit, payload: '{}'}, publicKey), false);
+          const { appendAudit, verifyLineage } = await import('@jamiekinney/tmo-validation');
+          const first = appendAudit('smoke', 0, null, { value: 1 }, privateKey);
+          const second = appendAudit('smoke', 1, first, { value: 2 }, privateKey);
+          assert.equal(verifyLineage([first, second], 'smoke', publicKey, digest(second)), true);
+          assert.equal(verifyLineage([first], 'smoke', publicKey, digest(second)), false);
           EOF
           node smoke.mjs
           cat > contract.mts <<'EOF'
