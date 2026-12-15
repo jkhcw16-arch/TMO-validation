@@ -42,6 +42,12 @@ jobs:
           assert.equal(validateThreshold(1,1,0).status, Status.VALID);
           assert.equal(validateHalfTurn({angle:180,axis:'A',designatedAxis:'A',squareIsIdentity:true,preCode:2n,postCode:2n,invariantPreserved:true,domainComplete:true}).status, Status.VALID);
           assert.equal(digest({a:1}).length,64);
+          const { signAudit, verifyAudit } = await import('@jamiekinney/tmo-validation');
+          const { generateKeyPairSync } = await import('node:crypto');
+          const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+          const audit = signAudit({ example: 1 }, privateKey);
+          assert.equal(verifyAudit(JSON.parse(JSON.stringify(audit)), publicKey), true);
+          assert.equal(verifyAudit({...audit, payload: '{}'}, publicKey), false);
           EOF
           node smoke.mjs
           cat > contract.mts <<'EOF'
