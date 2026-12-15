@@ -35,43 +35,120 @@ jobs:
           npm install --offline --ignore-scripts --no-audit --no-fund "$tmp/"*.tgz
           cat > smoke.mjs <<'EOF'
           import assert from 'node:assert/strict';
-          import { Status, validateTriangle, validateClosure, validateCode, validateThreshold, validateHalfTurn, digest } from '@jamiekinney/tmo-validation';
+          import {
+            Status,
+            validateTriangle,
+            validateClosure,
+            validateCode,
+            validateThreshold,
+            validateHalfTurn,
+            digest,
+            signAudit,
+            verifyAudit,
+            appendAudit,
+            verifyLineage,
+            advanceCheckpoint,
+            SqliteCheckpointStore,
+            initializeGenesis,
+            AuditAnchorStore,
+            verifyAnchoredCheckpoint
+          } from '@jamiekinney/tmo-validation';
+
+          import { generateKeyPairSync } from 'node:crypto';
+
           assert.equal(validateTriangle(['a','b','c'],[['a','b'],['b','c'],['c','a']]).status, Status.VALID);
           assert.equal(validateClosure([0,0,0]).status, Status.VALID);
           assert.equal(validateCode({composite:2n,primes:[2],roles:[1],mapping:new Map([[0,2]])}).status, Status.VALID);
           assert.equal(validateThreshold(1,1,0).status, Status.VALID);
           assert.equal(validateHalfTurn({angle:180,axis:'A',designatedAxis:'A',squareIsIdentity:true,preCode:2n,postCode:2n,invariantPreserved:true,domainComplete:true}).status, Status.VALID);
           assert.equal(digest({a:1}).length,64);
-          const { signAudit, verifyAudit } = await import('@jamiekinney/tmo-validation');
-          const { generateKeyPairSync } = await import('node:crypto');
+
           const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+
           const audit = signAudit({ example: 1 }, privateKey);
+
           assert.equal(verifyAudit(JSON.parse(JSON.stringify(audit)), publicKey), true);
           assert.equal(verifyAudit({...audit, payload: '{}'}, publicKey), false);
-          const { appendAudit, verifyLineage } = await import('@jamiekinney/tmo-validation');
+
           const first = appendAudit('smoke', 0, null, { value: 1 }, privateKey);
           const second = appendAudit('smoke', 1, first, { value: 2 }, privateKey);
+
           assert.equal(verifyLineage([first, second], 'smoke', publicKey, digest(second)), true);
           assert.equal(verifyLineage([first], 'smoke', publicKey, digest(second)), false);
-          const { advanceCheckpoint, SqliteCheckpointStore } = await import('@jamiekinney/tmo-validation');
+
           const store = new SqliteCheckpointStore('checkpoint.db');
+
           try {
             assert.equal(await advanceCheckpoint([first], 'smoke', publicKey, digest(first), store), true);
-          } finally { store.close(); }
+          } finally {
+            store.close();
+          }
+
           const reopened = new SqliteCheckpointStore('checkpoint.db');
+
           try {
             assert.equal(await advanceCheckpoint([first], 'smoke', publicKey, digest(first), reopened), false);
             assert.equal(await advanceCheckpoint([first, second], 'smoke', publicKey, digest(second), reopened), true);
-          } finally { reopened.close(); }
+          } finally {
+            reopened.close();
+          }
+
+          const local = new SqliteCheckpointStore('local.db');
+          const backend = new SqliteCheckpointStore('anchor.db');
+          const anchor = new AuditAnchorStore(backend);
+
+          const trust = {
+            chainId: 'smoke',
+            expectedHead: digest(first),
+            publicKey
+          };
+
+          try {
+            assert.equal(await initializeGenesis(first, trust, local), true);
+            assert.equal(await initializeGenesis(first, trust, anchor), true);
+            assert.equal(await initializeGenesis(first, trust, anchor), false);
+
+            assert.equal(await verifyAnchoredCheckpoint([first], 'smoke', publicKey, local, anchor), true);
+
+            assert.equal(await advanceCheckpoint([first, second], 'smoke', publicKey, digest(second), anchor), true);
+
+            assert.equal(await verifyAnchoredCheckpoint([first], 'smoke', publicKey, local, anchor), false);
+
+            assert.equal(await advanceCheckpoint([first, second], 'smoke', publicKey, digest(second), local), true);
+
+            assert.equal(await verifyAnchoredCheckpoint([first, second], 'smoke', publicKey, local, anchor), true);
+          } finally {
+            local.close();
+            backend.close();
+          }
+
+          console.log('Installed package audit and anchor verification passed');
           EOF
           node smoke.mjs
           cat > contract.mts <<'EOF'
-          import { Status, validateCode, type PrimeCode, type ValidationResult } from '@jamiekinney/tmo-validation';
+          import {
+            Status,
+            validateCode,
+            type PrimeCode,
+            type ValidationResult,
+            type TrustedGenesis,
+            type CheckpointStore,
+            type SignedAudit,
+            initializeGenesis
+          } from '@jamiekinney/tmo-validation';
+
           const code: PrimeCode = {composite:2n,primes:[2],roles:[1],mapping:new Map([[0,2]])};
           const result: ValidationResult = validateCode(code);
           const status: Status = result.status;
+
           // @ts-expect-error composite must be bigint
           validateCode({...code,composite:2});
+
+          const initializer: (
+            record: SignedAudit,
+            trust: TrustedGenesis,
+            store: CheckpointStore
+          ) => Promise<boolean> = initializeGenesis;
           EOF
           mkdir -p node_modules/@types
           ln -s "$GITHUB_WORKSPACE/node_modules/@types/node" node_modules/@types/node
