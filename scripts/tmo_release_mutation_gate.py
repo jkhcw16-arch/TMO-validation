@@ -75,13 +75,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("candidate", type=Path)
     parser.add_argument("--report", type=Path, required=True)
+    parser.add_argument("--expected-sha256", choices=[CANDIDATE_SHA256, "0efb1a3900a2462443a2addaa34bcdc584cea3bbf2b533d2a333fe98f6aaf35e"], default=CANDIDATE_SHA256)
     args = parser.parse_args()
     data = args.candidate.read_bytes()
     digest = sha256(data)
     if args.candidate.resolve() == args.report.resolve():
         parser.error("report must not overwrite the candidate")
-    if digest != CANDIDATE_SHA256:
-        parser.error(f"candidate SHA-256 mismatch: {digest}; expected {CANDIDATE_SHA256}")
+    if digest != args.expected_sha256:
+        parser.error(f"candidate SHA-256 mismatch: {digest}; expected {args.expected_sha256}")
     from io import BytesIO
     with zipfile.ZipFile(BytesIO(data)) as archive:
         entries = {info.filename: archive.read(info) for info in archive.infolist()}

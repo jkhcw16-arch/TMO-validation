@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/tmo-le-release-integrity.yml'
+      - 'scripts/tmo_release_mutation_gate.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -15,19 +16,26 @@ jobs:
     timeout-minutes: 10
     env:
       GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      RELEASE_TAG: tmo-le-reference-v0.1.0
-      EXPECTED_SHA: ${{ needs.reference-gate.outputs.candidate_sha256 }}
+      GH_REPO: jkhcw16-arch/TMO-LE-ED-CA
+      RELEASE_TAG: v0.1.0
+      EXPECTED_SHA: 0efb1a3900a2462443a2addaa34bcdc584cea3bbf2b533d2a333fe98f6aaf35e
     steps:
-      - name: Verify published artifact identity
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify published artifact identity and mutation conformance
         shell: bash
         run: |
           set -euo pipefail
           [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{64}$ ]]
           dir="$(mktemp -d)"
           trap 'rm -rf "$dir"' EXIT
-          gh release view "$RELEASE_TAG" --repo "$GH_REPO" --json tagName,isDraft,isPrerelease,assets > "$dir/release.json"
-          jq -e --arg tag "$RELEASE_TAG" '.tagName == $tag and .isDraft == false and .isPrerelease == true' "$dir/release.json"
+          gh api "repos/$GH_REPO/releases/tags/$RELEASE_TAG" > "$dir/release.json"
+          jq -e --arg tag "$RELEASE_TAG" '.tag_name == $tag and .draft == false and .prerelease == true and .immutable == true and .target_commitish == "4058702446130a63bbd6ae4b9d1ef560c56e38474a3ab458ca57da7f2cbae4b0"' "$dir/release.json"
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/$RELEASE_TAG" --jq .object.sha)" = "4058702446130a63bbd6ae4b9d1ef560c56e38474a3ab458ca57da7f2cbae4b0"
           asset=TMO-LE-v0.1.0-CANDIDATE.zip
           gh release download "$RELEASE_TAG" --repo "$GH_REPO" --pattern "$asset" --pattern "$asset.sha256" --dir "$dir"
           cd "$dir"
@@ -38,6 +46,17 @@ jobs:
           fields = pathlib.Path(asset + ".sha256").read_text().split()
           if fields != [expected, asset]:
               raise SystemExit("Published checksum does not match pinned candidate")
-          print("PASS: published ZIP and checksum match mutation-tested candidate")
+          print("PASS: published ZIP and checksum match pinned upstream candidate")
           PY
           echo 'Artifact identity established; independent signer trust is not established.'
+          unzip -p "$asset" requirements-ci.txt > "$RUNNER_TEMP/upstream-requirements.txt"
+          python -m venv "$RUNNER_TEMP/upstream-venv"
+          py="$RUNNER_TEMP/upstream-venv/bin/python"
+          "$py" -m pip install -r "$RUNNER_TEMP/upstream-requirements.txt"
+          "$py" -m pip check
+          "$py" "$GITHUB_WORKSPACE/scripts/tmo_release_mutation_gate.py" "$asset" --expected-sha256 "$EXPECTED_SHA" --report "$RUNNER_TEMP/upstream-mutation.json"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: immutable-upstream-mutation-results
+          path: ${{ runner.temp }}/upstream-mutation.json
