@@ -25,7 +25,7 @@ describe("synthetic signed audit", () => {
     expect(authentic({ ...envelope, digest: "0".repeat(64) }, signature)).toBe(false);
   });
   it("rejects corrupted signature and unrelated key", () => {
-    const bad = Buffer.from(signature); bad[0] ^= 1;
+    const bad = Buffer.from(signature); bad.writeUInt8(bad.readUInt8(0) ^ 1, 0);
     expect(authentic(envelope, bad)).toBe(false);
     expect(verify(null, bytes(envelope), generateKeyPairSync("ed25519").publicKey, signature)).toBe(false);
   });
