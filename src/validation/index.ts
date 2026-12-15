@@ -9,3 +9,5 @@ export * from "./audit-lineage.js";
 export * from "./audit-checkpoint.js";
 export * from "./sqlite-checkpoint.js";
 export * from "./audit-genesis.js";
+export * from "./audit-trust-anchor.js";
+export * from "./audit-anchor-store.js";
