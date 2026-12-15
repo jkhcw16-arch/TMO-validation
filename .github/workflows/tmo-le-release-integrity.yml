@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/tmo-le-release-integrity.yml'
+      - 'scripts/tmo_release_mutation_gate.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,6 +20,12 @@ jobs:
       RELEASE_TAG: v0.1.0
       EXPECTED_SHA: 0efb1a3900a2462443a2addaa34bcdc584cea3bbf2b533d2a333fe98f6aaf35e
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Verify published artifact identity
         shell: bash
         run: |
@@ -42,3 +49,14 @@ jobs:
           print("PASS: published ZIP and checksum match pinned upstream candidate")
           PY
           echo 'Artifact identity established; independent signer trust is not established.'
+          unzip -p "$asset" requirements-ci.txt > "$RUNNER_TEMP/upstream-requirements.txt"
+          python -m venv "$RUNNER_TEMP/upstream-venv"
+          py="$RUNNER_TEMP/upstream-venv/bin/python"
+          "$py" -m pip install -r "$RUNNER_TEMP/upstream-requirements.txt"
+          "$py" -m pip check
+          "$py" "$GITHUB_WORKSPACE/scripts/tmo_release_mutation_gate.py" "$asset" --expected-sha256 "$EXPECTED_SHA" --report "$RUNNER_TEMP/upstream-mutation.json"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: immutable-upstream-mutation-results
+          path: ${{ runner.temp }}/upstream-mutation.json
