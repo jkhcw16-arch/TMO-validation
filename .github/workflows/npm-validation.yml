@@ -53,6 +53,16 @@ jobs:
           const second = appendAudit('smoke', 1, first, { value: 2 }, privateKey);
           assert.equal(verifyLineage([first, second], 'smoke', publicKey, digest(second)), true);
           assert.equal(verifyLineage([first], 'smoke', publicKey, digest(second)), false);
+          const { advanceCheckpoint, SqliteCheckpointStore } = await import('@jamiekinney/tmo-validation');
+          const store = new SqliteCheckpointStore('checkpoint.db');
+          try {
+            assert.equal(await advanceCheckpoint([first], 'smoke', publicKey, digest(first), store), true);
+          } finally { store.close(); }
+          const reopened = new SqliteCheckpointStore('checkpoint.db');
+          try {
+            assert.equal(await advanceCheckpoint([first], 'smoke', publicKey, digest(first), reopened), false);
+            assert.equal(await advanceCheckpoint([first, second], 'smoke', publicKey, digest(second), reopened), true);
+          } finally { reopened.close(); }
           EOF
           node smoke.mjs
           cat > contract.mts <<'EOF'
