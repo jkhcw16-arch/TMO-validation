@@ -1,5 +1,6 @@
 
 import { DatabaseSync } from "node:sqlite";
+import { verifyAuditKeyRevocation, type AuditRevocationTrust } from "./audit-key-revocation.js";
 
 import {
   AuditKeyRegistry
@@ -561,6 +562,42 @@ export class SqliteAuditKeyRegistry {
       return unconfirmed(
         "Registry rotation persistence failed"
       );
+    }
+  }
+
+
+  revoke(input: unknown, trust: AuditRevocationTrust): AuditRegistryWriteResult {
+    const { registryId, expectedRevision, expectedDigest } = trust;
+    if (!validRegistryId(registryId) || !validRevision(expectedRevision) ||
+        expectedRevision >= Number.MAX_SAFE_INTEGER || !validDigest(expectedDigest)) {
+      return rejected("Invalid revocation trust reference");
+    }
+    try {
+      return this.transaction((): AuditRegistryWriteResult => {
+        const stored = this.readStored(registryId);
+        if (!stored || stored.revision !== expectedRevision || stored.digest !== expectedDigest) {
+          return rejected("Registry compare-and-set mismatch");
+        }
+        const restored = restoreAuditKeyRegistryState(stored.snapshot, expectedDigest);
+        if (restored.status !== "RESTORED") return rejected(restored.reason);
+        const verified = verifyAuditKeyRevocation(input, restored.registry, trust);
+        if (verified.status !== "VERIFIED") return rejected(verified.reason);
+        if (!restored.registry.revoke(verified.statement.targetKeyId, verified.statement.effectiveAt)) {
+          return rejected("Revocation lifecycle transition failed");
+        }
+        const next = captureAuditKeyRegistryState(restored.registry);
+        const revision = expectedRevision + 1;
+        if (next.digest === expectedDigest) return rejected("Registry transition made no change");
+        const updated = this.#db.prepare(`
+          UPDATE audit_key_registries SET revision = ?, state_digest = ?, snapshot = ?
+          WHERE registry_id = ? AND revision = ? AND state_digest = ?
+        `).run(revision, next.digest, canonicalize(next), registryId, expectedRevision, expectedDigest);
+        if (updated.changes !== 1) throw new Error("Registry atomic revocation failed");
+        this.assertStoredState(registryId, revision, next.digest);
+        return Object.freeze({ status: "COMMITTED" as const, registryId, revision, digest: next.digest });
+      });
+    } catch {
+      return unconfirmed("Registry revocation persistence failed");
     }
   }
 
