@@ -3,7 +3,8 @@ import { describe, it, expect } from "vitest";
 
 import {
   createImmutableSnapshot,
-  verifyImmutableSnapshot
+  verifyImmutableSnapshot,
+  verifyFrozenSnapshot
 } from "../../src/validation/immutable-snapshot";
 
 import {
@@ -240,5 +241,72 @@ describe("immutable canonical snapshots", () => {
     ).toBe(true);
 
     expect(snapshot.digest).toBe(digest(input));
+  });
+});
+
+describe("hardened snapshot verification", () => {
+  it("accepts a recursively frozen snapshot", () => {
+    expect(verifyFrozenSnapshot(createImmutableSnapshot({ nested: { items: [1, 2, 3] } }))).toBe(true);
+  });
+  it("rejects a mutable snapshot envelope", () => {
+    const mutable = { ...createImmutableSnapshot({ a: 1 }) };
+    expect(verifyImmutableSnapshot(mutable)).toBe(true);
+    expect(verifyFrozenSnapshot(mutable)).toBe(false);
+  });
+  it("rejects mutable nested data", () => {
+    const value = Object.freeze({ nested: { a: 1 } });
+    expect(verifyFrozenSnapshot(Object.freeze({ value, digest: digest(value) }))).toBe(false);
+  });
+  it("rejects mutable nested arrays", () => {
+    const value = Object.freeze({ items: [1, 2, 3] });
+    expect(verifyFrozenSnapshot(Object.freeze({ value, digest: digest(value) }))).toBe(false);
+  });
+  it("accepts frozen primitive snapshots", () => {
+    for (const value of [null, true, false, 42, "test"]) {
+      expect(verifyFrozenSnapshot(createImmutableSnapshot(value))).toBe(true);
+    }
+  });
+  it("rejects unexpected envelope properties", () => {
+    expect(verifyImmutableSnapshot({ ...createImmutableSnapshot(1), extra: true })).toBe(false);
+  });
+  it("rejects missing envelope properties", () => {
+    expect(verifyImmutableSnapshot({ value: 1 })).toBe(false);
+  });
+  it("rejects symbol properties", () => {
+    expect(verifyImmutableSnapshot({ ...createImmutableSnapshot(1), [Symbol("extra")]: true })).toBe(false);
+  });
+  it("rejects nonenumerable envelope properties", () => {
+    const snapshot = { value: 1 };
+    Object.defineProperty(snapshot, "digest", { value: digest(1), enumerable: false });
+    expect(verifyImmutableSnapshot(snapshot)).toBe(false);
+  });
+  it("rejects accessors without invoking them", () => {
+    let invoked = false;
+    const snapshot = { get value() { invoked = true; return 1; }, digest: digest(1) };
+    expect(verifyImmutableSnapshot(snapshot)).toBe(false);
+    expect(invoked).toBe(false);
+  });
+  it("rejects inherited envelope properties", () => {
+    expect(verifyImmutableSnapshot(Object.create({ value: 1, digest: digest(1) }))).toBe(false);
+  });
+  it("rejects invalid envelope types", () => {
+    for (const input of [null, undefined, 1, "test", []]) {
+      expect(verifyImmutableSnapshot(input)).toBe(false);
+      expect(verifyFrozenSnapshot(input)).toBe(false);
+    }
+  });
+  it("rejects frozen circular data", () => {
+    const value: Record<string, unknown> = {};
+    value.self = value;
+    Object.freeze(value);
+    expect(verifyFrozenSnapshot(Object.freeze({ value, digest: digest(null) }))).toBe(false);
+  });
+  it("distinguishes serialized data from frozen snapshots", () => {
+    const restored = JSON.parse(JSON.stringify(createImmutableSnapshot({ a: 1 })));
+    expect(verifyImmutableSnapshot(restored)).toBe(true);
+    expect(verifyFrozenSnapshot(restored)).toBe(false);
+  });
+  it("rejects frozen snapshots with incorrect digests", () => {
+    expect(verifyFrozenSnapshot(Object.freeze({ value: Object.freeze({ a: 2 }), digest: digest({ a: 1 }) }))).toBe(false);
   });
 });
