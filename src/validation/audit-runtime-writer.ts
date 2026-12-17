@@ -20,6 +20,15 @@ import {
 } from "./signed-snapshot-audit.js";
 
 import {
+  DEFAULT_AUDIT_RUNTIME_LIMITS,
+  validAuditRuntimeLimits,
+  checkAuditRecordLimits,
+  checkAuditHistoryLimits,
+  checkAuditChainId,
+  type AuditRuntimeLimits
+} from "./audit-runtime-limits.js";
+
+import {
   verifyLineage
 } from "./audit-lineage.js";
 
@@ -92,15 +101,30 @@ function validHead(
 }
 
 function validTrust(
-  trust: AuditWriterTrust
+  trust: AuditWriterTrust,
+  limits: AuditRuntimeLimits
 ): boolean {
   return (
-    typeof trust.chainId === "string" &&
-    trust.chainId.trim().length > 0 &&
+    checkAuditChainId(
+      trust.chainId,
+      limits
+    ).status === "WITHIN_LIMITS" &&
     trust.lineageKey.type === "public" &&
     trust.lineageKey.asymmetricKeyType === "ed25519" &&
     trust.snapshotKey.type === "public" &&
     trust.snapshotKey.asymmetricKeyType === "ed25519"
+  );
+}
+
+function withinRecordLimits(
+  input: unknown,
+  limits: AuditRuntimeLimits
+): boolean {
+  return (
+    checkAuditRecordLimits(
+      input,
+      limits
+    ).status === "WITHIN_LIMITS"
   );
 }
 
@@ -113,12 +137,23 @@ function copyRecord(
 
 function verifyNestedSnapshot(
   record: SignedAudit,
-  snapshotKey: KeyObject
+  snapshotKey: KeyObject,
+  limits: AuditRuntimeLimits
 ): string | null {
   try {
-    const payload = JSON.parse(record.payload);
+    if (
+      !withinRecordLimits(record, limits) ||
+      typeof record.payload !== "string"
+    ) {
+      return null;
+    }
+
+    const payload = JSON.parse(
+      record.payload
+    );
 
     if (
+      !withinRecordLimits(payload, limits) ||
       payload === null ||
       typeof payload !== "object" ||
       Array.isArray(payload)
@@ -126,13 +161,42 @@ function verifyNestedSnapshot(
       return null;
     }
 
+    const nested = payload.data;
+
+    if (
+      !withinRecordLimits(nested, limits) ||
+      nested === null ||
+      typeof nested !== "object" ||
+      Array.isArray(nested) ||
+      typeof nested.payload !== "string"
+    ) {
+      return null;
+    }
+
+    const nestedPayload = JSON.parse(
+      nested.payload
+    );
+
+    if (
+      !withinRecordLimits(
+        nestedPayload,
+        limits
+      )
+    ) {
+      return null;
+    }
+
     const snapshot = restoreSignedSnapshot(
-      payload.data,
+      nested,
       snapshotKey
     );
 
     if (
       snapshot === null ||
+      !withinRecordLimits(
+        snapshot,
+        limits
+      ) ||
       !verifyFrozenSnapshot(snapshot)
     ) {
       return null;
@@ -147,10 +211,28 @@ function verifyNestedSnapshot(
 export class AuditRuntimeWriter {
   private readonly runtime: AuditRuntime;
 
+  private readonly limits:
+    Readonly<AuditRuntimeLimits>;
+
   constructor(
-    private readonly history: SqliteAuditHistory
+    private readonly history: SqliteAuditHistory,
+    limits: AuditRuntimeLimits =
+      DEFAULT_AUDIT_RUNTIME_LIMITS
   ) {
-    this.runtime = new AuditRuntime(history);
+    if (!validAuditRuntimeLimits(limits)) {
+      throw new TypeError(
+        "Invalid audit writer resource limits"
+      );
+    }
+
+    this.limits = Object.freeze({
+      ...limits
+    });
+
+    this.runtime = new AuditRuntime(
+      history,
+      this.limits
+    );
   }
 
   private confirm(
@@ -207,7 +289,7 @@ export class AuditRuntimeWriter {
 
     try {
       if (
-        !validTrust(trust) ||
+        !validTrust(trust, this.limits) ||
         !validHead(trust.expectedGenesisHead)
       ) {
         return rejected(
@@ -215,7 +297,35 @@ export class AuditRuntimeWriter {
         );
       }
 
+      const budget = checkAuditRecordLimits(
+        input,
+        this.limits
+      );
+
+      if (
+        budget.status !== "WITHIN_LIMITS"
+      ) {
+        return rejected(
+          `Genesis resource limit: ${budget.code}`
+        );
+      }
+
       const record = copyRecord(input);
+
+      const historyBudget =
+        checkAuditHistoryLimits(
+          [record],
+          this.limits
+        );
+
+      if (
+        historyBudget.status !== "WITHIN_LIMITS"
+      ) {
+        return rejected(
+          `Genesis history limit: ${historyBudget.code}`
+        );
+      }
+
       const head = digest(record);
 
       if (
@@ -235,7 +345,8 @@ export class AuditRuntimeWriter {
       const snapshotDigest =
         verifyNestedSnapshot(
           record,
-          trust.snapshotKey
+          trust.snapshotKey,
+          this.limits
         );
 
       if (snapshotDigest === null) {
@@ -280,11 +391,24 @@ export class AuditRuntimeWriter {
 
     try {
       if (
-        !validTrust(trust) ||
+        !validTrust(trust, this.limits) ||
         !validHead(trust.expectedHead)
       ) {
         return rejected(
           "Invalid append trust configuration"
+        );
+      }
+
+      const budget = checkAuditRecordLimits(
+        input,
+        this.limits
+      );
+
+      if (
+        budget.status !== "WITHIN_LIMITS"
+      ) {
+        return rejected(
+          `Candidate resource limit: ${budget.code}`
         );
       }
 
@@ -303,6 +427,15 @@ export class AuditRuntimeWriter {
         );
       }
 
+      if (
+        current.history.length >=
+        this.limits.maxHistoryRecords
+      ) {
+        return rejected(
+          "Historical record limit reached"
+        );
+      }
+
       const records = this.history.restore(
         trust.chainId,
         trust.lineageKey,
@@ -318,11 +451,30 @@ export class AuditRuntimeWriter {
         );
       }
 
+      const nextRecords = [
+        ...records,
+        record
+      ];
+
+      const historyBudget =
+        checkAuditHistoryLimits(
+          nextRecords,
+          this.limits
+        );
+
+      if (
+        historyBudget.status !== "WITHIN_LIMITS"
+      ) {
+        return rejected(
+          `Projected history limit: ${historyBudget.code}`
+        );
+      }
+
       const head = digest(record);
 
       if (
         !verifyLineage(
-          [...records, record],
+          nextRecords,
           trust.chainId,
           trust.lineageKey,
           head
@@ -336,7 +488,8 @@ export class AuditRuntimeWriter {
       const snapshotDigest =
         verifyNestedSnapshot(
           record,
-          trust.snapshotKey
+          trust.snapshotKey,
+          this.limits
         );
 
       if (snapshotDigest === null) {
