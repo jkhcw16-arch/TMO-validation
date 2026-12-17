@@ -14,3 +14,4 @@ export * from "./audit-trust-anchor.js";
 export * from "./audit-anchor-store.js";
 export * from "./immutable-snapshot.js";
 export * from "./signed-snapshot-audit.js";
+export * from "./sqlite-audit-history.js";
