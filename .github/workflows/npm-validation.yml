@@ -53,7 +53,12 @@ jobs:
             AuditAnchorStore,
             verifyAnchoredCheckpoint,
             createImmutableSnapshot,
-            verifyImmutableSnapshot
+            verifyImmutableSnapshot,
+            verifyFrozenSnapshot,
+            signSnapshot,
+            restoreSignedSnapshot,
+            verifySignedSnapshot,
+            SIGNED_SNAPSHOT_SCHEMA
           } from '@jamiekinney/tmo-validation';
 
           import { generateKeyPairSync } from 'node:crypto';
@@ -142,6 +147,22 @@ jobs:
           }), false);
           assert.throws(() => createImmutableSnapshot(Infinity));
           assert.throws(() => createImmutableSnapshot(undefined));
+          const signedSource = { id: 'synthetic-smoke', status: 'INDETERMINATE', nested: { value: 42 }, limitations: ['Verification pending'] };
+          const signedSnapshot = signSnapshot(signedSource, privateKey);
+          assert.equal(SIGNED_SNAPSHOT_SCHEMA, 'TMO_SIGNED_SNAPSHOT_V1');
+          assert.equal(verifySignedSnapshot(signedSnapshot, publicKey), true);
+          const transported = JSON.parse(JSON.stringify(signedSnapshot));
+          const restored = restoreSignedSnapshot(transported, publicKey);
+          assert.ok(restored);
+          assert.deepEqual(restored.value, signedSource);
+          assert.equal(restored.digest, digest(signedSource));
+          assert.equal(verifyFrozenSnapshot(restored), true);
+          signedSource.nested.value = 999;
+          assert.equal(restored.value.nested.value, 42);
+          assert.equal(restoreSignedSnapshot({ ...transported, payload: '{}' }, publicKey), null);
+          const unauthorized = generateKeyPairSync('ed25519');
+          assert.equal(verifySignedSnapshot(signedSnapshot, unauthorized.publicKey), false);
+          console.log('Installed package signed snapshot audit verification passed');
           console.log('Installed package immutable snapshot verification passed');
           console.log('Installed package audit and anchor verification passed');
           EOF
