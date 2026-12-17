@@ -4,6 +4,37 @@ TMO is a technology framework for structured validation, auditability, evidence 
 
 This repository contains validation primitives and supporting research artifacts. It is under active development, not a certified production decision system.
 
+## Intended purpose
+
+TMO is intended to serve as an intermediate validation and information-governance layer between incoming information and professional interpretation. It aims to organize assertions, evidence, relationships and temporal context into traceable representations that support informed human review.
+
+The intended workflow is to capture information, validate its structure, retain provenance and uncertainty, evaluate applicable constraints, and present results through professional profiles and dashboards. The core is intended to distinguish valid, invalid, indeterminate and unknown representations; the current core contract implements the first three statuses, with unknown information represented through uncertainty and limitations.
+
+## Goals
+
+- Preserve traceability from source information to derived representations and reviewable outputs.
+- Make evidence limitations, conflicting assertions and missing information explicit.
+- Support reproducible validation and authenticated audit round trips.
+- Research evidence weighting, temporal relationships, equality and equivalence, and governance constraints through the Cognitive Geometry and Temporal Lattice models.
+- Provide a modular professional library and dashboards that support human interpretation without replacing independent judgment.
+- Establish measurable conformance, security and reliability criteria before expanding access.
+
+## Projected deployment
+
+The planned deployment is phased and conditional on verification rather than a fixed calendar date.
+
+| Phase | Projected deliverable | Release gate |
+| --- | --- | --- |
+| 1 — Foundation | Versioned ontology, validation primitives and audit utilities | Regression, package and integrity checks |
+| 2 — Integration | Core-to-validation workflow and authenticated audit round trip using synthetic data | End-to-end reconstruction, tamper rejection and uncertainty preservation |
+| 3 — Private staging | TMO Validation interface and Cognitive Geometry simulator on a planned Cloudflare deployment | Access controls, independent trust anchors, resource limits and recovery testing |
+| 4 — Controlled pilot | Professional library, review dashboards and limited evaluation workflows | Independent domain, privacy, security and governance review |
+| 5 — Commercial availability | Subscription-based validation access and separately scoped simulator access | Operational acceptance, billing verification, monitoring and support readiness |
+
+Cloudflare is the planned hosting platform. Polar is a prospective payment provider; payment integration and production activation are not represented as complete. Deployment dates will be established after the preceding release gates are satisfied.
+
+The intended access model includes an introductory allocation of 10 free workflow runs and planned monthly subscriptions. Commercial terms and operational limits remain subject to final release decisions.
+
 ## Project resources
 
 - [TMO Validation website](https://jkhcw16-arch.github.io/TMO-validation/)
