@@ -15,3 +15,6 @@ export * from "./audit-anchor-store.js";
 export * from "./immutable-snapshot.js";
 export * from "./signed-snapshot-audit.js";
 export * from "./sqlite-audit-history.js";
+export * from "./audit-runtime-limits.js";
+export * from "./audit-runtime.js";
+export * from "./audit-runtime-writer.js";
