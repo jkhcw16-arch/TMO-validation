@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [core-repair-restored, core-package-repair, main]
+    branches: [core-repair-restored, core-package-repair, integration/audit-runtime-api, main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -59,7 +59,15 @@ jobs:
             restoreSignedSnapshot,
             verifySignedSnapshot,
             SIGNED_SNAPSHOT_SCHEMA,
-            SqliteAuditHistory
+            SqliteAuditHistory,
+            AuditRuntime,
+            AuditRuntimeWriter,
+            AUDIT_RUNTIME_VERSION,
+            DEFAULT_AUDIT_RUNTIME_LIMITS,
+            validAuditRuntimeLimits,
+            checkAuditRecordLimits,
+            checkAuditHistoryLimits,
+            checkAuditChainId
           } from '@jamiekinney/tmo-validation';
 
           import { generateKeyPairSync } from 'node:crypto';
@@ -223,6 +231,62 @@ jobs:
           } finally {
             durableReopened.close();
           }
+          assert.equal(AUDIT_RUNTIME_VERSION, '1.0.0');
+          assert.equal(validAuditRuntimeLimits(DEFAULT_AUDIT_RUNTIME_LIMITS), true);
+          assert.equal(Object.isFrozen(DEFAULT_AUDIT_RUNTIME_LIMITS), true);
+          const runtimeLimits = {...DEFAULT_AUDIT_RUNTIME_LIMITS, maxHistoryRecords: 2};
+          const runtimeChain = 'authenticated-runtime-smoke';
+          const runtimeSigner = generateKeyPairSync('ed25519');
+          const snapshotSigner = generateKeyPairSync('ed25519');
+          const runtimeSource = {value: 10, status: 'INDETERMINATE', limitations: ['Verification pending']};
+          const runtimeFirst = appendAudit(runtimeChain, 0, null, signSnapshot(runtimeSource, snapshotSigner.privateKey), runtimeSigner.privateKey);
+          const runtimeSecond = appendAudit(runtimeChain, 1, runtimeFirst, signSnapshot({value: 20}, snapshotSigner.privateKey), runtimeSigner.privateKey);
+          const runtimeThird = appendAudit(runtimeChain, 2, runtimeSecond, signSnapshot({value: 30}, snapshotSigner.privateKey), runtimeSigner.privateKey);
+          const runtimeTrust = {chainId: runtimeChain, lineageKey: runtimeSigner.publicKey, snapshotKey: snapshotSigner.publicKey};
+          const runtimeHead = digest(runtimeSecond);
+          assert.equal(checkAuditChainId(runtimeChain, runtimeLimits).status, 'WITHIN_LIMITS');
+          assert.equal(checkAuditRecordLimits(runtimeFirst, runtimeLimits).status, 'WITHIN_LIMITS');
+          assert.equal(checkAuditHistoryLimits([runtimeFirst, runtimeSecond], runtimeLimits).status, 'WITHIN_LIMITS');
+          assert.equal(checkAuditHistoryLimits([runtimeFirst, runtimeSecond, runtimeThird], runtimeLimits).status, 'LIMIT_EXCEEDED');
+          const runtimeStore = new SqliteAuditHistory('runtime.db', runtimeLimits);
+          try {
+            const writer = new AuditRuntimeWriter(runtimeStore, runtimeLimits);
+            const genesis = writer.initialize(runtimeFirst, {...runtimeTrust, expectedGenesisHead: digest(runtimeFirst)});
+            assert.equal(genesis.status, 'COMMITTED');
+            assert.equal(genesis.sequence, 0);
+            assert.equal(genesis.head, digest(runtimeFirst));
+            assert.equal(genesis.snapshotDigest, digest(runtimeSource));
+            const appended = writer.append(runtimeSecond, {...runtimeTrust, expectedHead: digest(runtimeFirst)});
+            assert.equal(appended.status, 'COMMITTED');
+            assert.equal(appended.sequence, 1);
+            assert.equal(appended.head, runtimeHead);
+            assert.equal(writer.append(runtimeThird, {...runtimeTrust, expectedHead: runtimeHead}).status, 'REJECTED');
+            assert.equal(runtimeStore.append(runtimeChain, runtimeThird, runtimeSigner.publicKey, runtimeHead), false);
+            assert.deepEqual(runtimeStore.readCheckpoint(runtimeChain), {length: 2, head: runtimeHead});
+          } finally {
+            runtimeStore.close();
+          }
+          const runtimeReopened = new SqliteAuditHistory('runtime.db', runtimeLimits);
+          try {
+            const runtime = new AuditRuntime(runtimeReopened, runtimeLimits);
+            const reconstructed = runtime.reconstruct({...runtimeTrust, expectedHead: runtimeHead});
+            assert.equal(reconstructed.status, 'VERIFIED');
+            assert.equal(reconstructed.history.length, 2);
+            assert.equal(reconstructed.history.head, runtimeHead);
+            assert.equal(Object.isFrozen(reconstructed.history), true);
+            assert.equal(Object.isFrozen(reconstructed.history.entries), true);
+            assert.deepEqual(reconstructed.history.entries[0].snapshot.value, runtimeSource);
+            assert.ok(reconstructed.history.entries.every(entry => verifyFrozenSnapshot(entry.snapshot)));
+            assert.equal(runtime.reconstruct({...runtimeTrust, expectedHead: digest(runtimeFirst)}).status, 'UNVERIFIED');
+            assert.equal(runtime.reconstruct({...runtimeTrust, snapshotKey: runtimeSigner.publicKey, expectedHead: runtimeHead}).status, 'UNVERIFIED');
+            const restrictedRuntime = new AuditRuntime(runtimeReopened, {...runtimeLimits, maxHistoryRecords: 1});
+            assert.equal(restrictedRuntime.reconstruct({...runtimeTrust, expectedHead: runtimeHead}).status, 'UNVERIFIED');
+          } finally {
+            runtimeReopened.close();
+          }
+          console.log('Installed package authenticated audit runtime verification passed');
+          console.log('Installed package transactional audit writer verification passed');
+          console.log('Installed package audit resource enforcement verification passed');
           console.log('Installed package durable audit history verification passed');
           console.log('Installed package signed snapshot checkpoint verification passed');
           console.log('Installed package signed snapshot audit verification passed');
@@ -240,7 +304,17 @@ jobs:
             type CheckpointStore,
             type SignedAudit,
             initializeGenesis,
-            SqliteAuditHistory
+            SqliteAuditHistory,
+            AuditRuntime,
+            AuditRuntimeWriter,
+            DEFAULT_AUDIT_RUNTIME_LIMITS,
+            type AuditRuntimeLimits,
+            type AuditRuntimeTrust,
+            type AuditGenesisTrust,
+            type AuditAppendTrust,
+            type AuditRuntimeResult,
+            type AuditWriteResult,
+            type AuthenticatedHistory
           } from '@jamiekinney/tmo-validation';
 
           const code: PrimeCode = {composite:2n,primes:[2],roles:[1],mapping:new Map([[0,2]])};
@@ -257,6 +331,17 @@ jobs:
           ) => Promise<boolean> = initializeGenesis;
           const historyStore: SqliteAuditHistory = new SqliteAuditHistory(':memory:');
           const checkpoint: { readonly length: number; readonly head: string } | null = historyStore.readCheckpoint('contract');
+          const runtimeLimits: AuditRuntimeLimits = {...DEFAULT_AUDIT_RUNTIME_LIMITS, maxHistoryRecords: 10};
+          const runtime: AuditRuntime = new AuditRuntime(historyStore, runtimeLimits);
+          const writer: AuditRuntimeWriter = new AuditRuntimeWriter(historyStore, runtimeLimits);
+          const reconstruct: (trust: AuditRuntimeTrust) => AuditRuntimeResult = runtime.reconstruct.bind(runtime);
+          const initialize: (record: unknown, trust: AuditGenesisTrust) => AuditWriteResult = writer.initialize.bind(writer);
+          const append: (record: unknown, trust: AuditAppendTrust) => AuditWriteResult = writer.append.bind(writer);
+          function verifiedHistory(result: AuditRuntimeResult): AuthenticatedHistory | null {
+            return result.status === 'VERIFIED' ? result.history : null;
+          }
+          // @ts-expect-error resource limits must be numeric
+          new AuditRuntime(historyStore, {...runtimeLimits, maxHistoryRecords: '10'});
           historyStore.close();
           EOF
           mkdir -p node_modules/@types
