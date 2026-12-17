@@ -115,7 +115,7 @@ export class SqliteAuditHistory {
     sequence: number,
     record: SignedAudit
   ): void {
-    this.db.prepare(`
+    const inserted = this.db.prepare(`
       INSERT INTO audit_history (
         chain_id,
         sequence,
@@ -129,6 +129,41 @@ export class SqliteAuditHistory {
       canonicalize(record),
       digest(record)
     );
+
+    if (Number(inserted.changes) !== 1) {
+      throw new Error("Historical record insertion failed");
+    }
+  }
+
+  private verifyStoredState(
+    chainId: string,
+    trustedKey: KeyObject,
+    expectedLength: number,
+    expectedHead: string
+  ): void {
+    const checkpoint = this.readCheckpoint(chainId);
+
+    if (
+      checkpoint === null ||
+      checkpoint.length !== expectedLength ||
+      checkpoint.head !== expectedHead
+    ) {
+      throw new Error("Stored checkpoint mismatch");
+    }
+
+    const records = this.readRecords(chainId);
+
+    if (
+      records.length !== expectedLength ||
+      !verifyLineage(
+        records,
+        chainId,
+        trustedKey,
+        expectedHead
+      )
+    ) {
+      throw new Error("Stored history verification failed");
+    }
   }
 
   initialize(
@@ -166,7 +201,7 @@ export class SqliteAuditHistory {
           record
         );
 
-        this.db.prepare(`
+        const inserted = this.db.prepare(`
           INSERT INTO history_checkpoints (
             chain_id,
             length,
@@ -175,6 +210,17 @@ export class SqliteAuditHistory {
           VALUES (?, ?, ?)
         `).run(
           trust.chainId,
+          1,
+          trust.expectedHead
+        );
+
+        if (Number(inserted.changes) !== 1) {
+          throw new Error("Genesis checkpoint insertion failed");
+        }
+
+        this.verifyStoredState(
+          trust.chainId,
+          trust.publicKey,
           1,
           trust.expectedHead
         );
@@ -258,6 +304,13 @@ export class SqliteAuditHistory {
         if (Number(updated.changes) !== 1) {
           throw new Error("Checkpoint update conflict");
         }
+
+        this.verifyStoredState(
+          chainId,
+          trustedKey,
+          nextRecords.length,
+          nextHead
+        );
 
         return true;
       });
