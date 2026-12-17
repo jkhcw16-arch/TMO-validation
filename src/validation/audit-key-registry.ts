@@ -5,6 +5,8 @@ import {
   type KeyObject
 } from "node:crypto";
 
+import { verifyAuditKeyRotation, type AuditKeyRotationStatement } from "./audit-key-rotation.js";
+
 export const AUDIT_KEY_REGISTRY_VERSION =
   "1.0.0" as const;
 
@@ -45,6 +47,14 @@ export type AuditKeyResolution =
       readonly status: "DENIED";
       readonly reason: string;
     };
+
+export type AuditKeyTransitionResult =
+  | { readonly status: "COMMITTED"; readonly rotationId: string; readonly statement: AuditKeyRotationStatement; readonly predecessor: AuditKeyEntry; readonly successor: AuditKeyEntry }
+  | { readonly status: "REJECTED"; readonly reason: string };
+
+function transitionRejected(reason: string): AuditKeyTransitionResult {
+  return Object.freeze({ status: "REJECTED" as const, reason });
+}
 
 function validTime(value: unknown): value is number {
   return (
@@ -260,6 +270,49 @@ export class AuditKeyRegistry {
     );
 
     return true;
+  }
+
+  rotate(input: unknown, trustedAt: number): AuditKeyTransitionResult {
+    try {
+      const verification = verifyAuditKeyRotation(input, this, trustedAt);
+      if (verification.status !== "VERIFIED") return transitionRejected(verification.reason);
+      const statement = verification.statement;
+      const predecessor = this.#entries.get(statement.predecessorKeyId);
+      if (!predecessor || predecessor.status !== "ACTIVE" || predecessor.purpose !== statement.purpose)
+        return transitionRejected("Predecessor lifecycle mismatch");
+      if (this.#entries.has(statement.successorKeyId)) return transitionRejected("Successor already registered");
+      if (statement.effectiveAt !== trustedAt || trustedAt < predecessor.validFrom ||
+          (predecessor.validUntil !== null && trustedAt >= predecessor.validUntil))
+        return transitionRejected("Invalid transition time");
+      const successorPublicKey = createPublicKey({
+        key: Buffer.from(statement.successorPublicKey, "base64"), type: "spki", format: "der"
+      });
+      if (deriveAuditKeyId(successorPublicKey) !== statement.successorKeyId)
+        return transitionRejected("Successor identity mismatch");
+      const retiredPredecessor: AuditKeyEntry = Object.freeze({
+        ...predecessor, status: "RETIRED", retiredAt: trustedAt
+      });
+      const activeSuccessor: AuditKeyEntry = Object.freeze({
+        keyId: statement.successorKeyId, publicKey: copyPublicKey(successorPublicKey),
+        purpose: statement.purpose, status: "ACTIVE", validFrom: trustedAt,
+        validUntil: statement.validUntil, retiredAt: null, revokedAt: null
+      });
+      const result: AuditKeyTransitionResult = Object.freeze({
+        status: "COMMITTED" as const, rotationId: verification.rotationId,
+        statement, predecessor: copyEntry(retiredPredecessor), successor: copyEntry(activeSuccessor)
+      });
+      try {
+        this.#entries.set(activeSuccessor.keyId, activeSuccessor);
+        this.#entries.set(retiredPredecessor.keyId, retiredPredecessor);
+      } catch {
+        this.#entries.delete(activeSuccessor.keyId);
+        this.#entries.set(predecessor.keyId, predecessor);
+        return transitionRejected("Registry transition failed");
+      }
+      return result;
+    } catch {
+      return transitionRejected("Key succession failed");
+    }
   }
 
   resolveForSigning(
