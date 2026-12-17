@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { attachCoreDigest, type UnsignedCoreEnvelope } from "../../src/core/contract/core-digest";
 
 import {
   validateCoreBoundary
@@ -10,15 +11,14 @@ import {
   CoreOutputStatus,
   asCoreEvaluationId,
   asCoreAuditRef,
-  asCoreDigest,
   asCoreEvidenceRef,
   type CoreOutputEnvelope
 } from "../../src/core/contract/core-output.types";
 
 function fixture(
-  overrides: Partial<CoreOutputEnvelope> = {}
+  overrides: Partial<UnsignedCoreEnvelope> = {}
 ): CoreOutputEnvelope {
-  return {
+  return attachCoreDigest({
     contract: CORE_OUTPUT_CONTRACT,
     contractVersion: CORE_OUTPUT_VERSION,
     evaluationId: asCoreEvaluationId("synthetic-001"),
@@ -40,9 +40,8 @@ function fixture(
     auditRef: asCoreAuditRef("synthetic-audit-001"),
     limitations: ["Synthetic test fixture"],
     generatedAt: "2026-01-01T00:00:00.000Z",
-    digest: asCoreDigest("a".repeat(64)),
     ...overrides
-  };
+  });
 }
 
 function malformed(
@@ -260,5 +259,14 @@ describe("core boundary conformance", () => {
       status: "INVALID",
       failures: ["EMPTY_DIGEST"]
     });
+  });
+});
+
+ describe("digest enforcement", () => {
+  it("rejects changed payload", () => {
+    expect(validateCoreBoundary(malformed({ limitations: ["changed"] }))).toEqual({status:"INVALID",failures:["DIGEST_MISMATCH"]});
+  });
+  it("rejects malformed digest", () => {
+    expect(validateCoreBoundary(malformed({ digest:"abc" }))).toEqual({status:"INVALID",failures:["MALFORMED_DIGEST"]});
   });
 });
