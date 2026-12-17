@@ -162,6 +162,40 @@ jobs:
           assert.equal(restoreSignedSnapshot({ ...transported, payload: '{}' }, publicKey), null);
           const unauthorized = generateKeyPairSync('ed25519');
           assert.equal(verifySignedSnapshot(signedSnapshot, unauthorized.publicKey), false);
+          const snapshotChain = 'snapshot-smoke';
+          const snapshotFirst = appendAudit(snapshotChain, 0, null, signSnapshot({ event: 0, value: 10 }, privateKey), privateKey);
+          const snapshotSecond = appendAudit(snapshotChain, 1, snapshotFirst, signSnapshot({ event: 1, value: 20 }, privateKey), privateKey);
+          const snapshotHistory = [snapshotFirst, snapshotSecond];
+          const snapshotHead = digest(snapshotSecond);
+          const snapshotTrust = { chainId: snapshotChain, expectedHead: digest(snapshotFirst), publicKey };
+          const snapshotLocal = new SqliteCheckpointStore('snapshot-local.db');
+          const snapshotBackend = new SqliteCheckpointStore('snapshot-anchor.db');
+          const snapshotAnchor = new AuditAnchorStore(snapshotBackend);
+          try {
+            for (const target of [snapshotLocal, snapshotAnchor]) {
+              assert.equal(await initializeGenesis(snapshotFirst, snapshotTrust, target), true);
+              assert.equal(await advanceCheckpoint(snapshotHistory, snapshotChain, publicKey, snapshotHead, target), true);
+            }
+            assert.equal(await verifyAnchoredCheckpoint(snapshotHistory, snapshotChain, publicKey, snapshotLocal, snapshotAnchor), true);
+            const reconstructed = snapshotHistory.map(record => restoreSignedSnapshot(JSON.parse(record.payload).data, publicKey));
+            assert.ok(reconstructed.every(verifyFrozenSnapshot));
+            assert.deepEqual(reconstructed.map(item => item.value), [{ event: 0, value: 10 }, { event: 1, value: 20 }]);
+            assert.equal(await advanceCheckpoint(snapshotHistory, snapshotChain, publicKey, snapshotHead, snapshotLocal), false);
+            assert.equal(await verifyAnchoredCheckpoint([snapshotFirst], snapshotChain, publicKey, snapshotLocal, snapshotAnchor), false);
+          } finally {
+            snapshotLocal.close();
+            snapshotBackend.close();
+          }
+          const snapshotReopened = new SqliteCheckpointStore('snapshot-local.db');
+          const anchorReopened = new SqliteCheckpointStore('snapshot-anchor.db');
+          try {
+            assert.deepEqual(await snapshotReopened.read(snapshotChain), { length: 2, head: snapshotHead });
+            assert.equal(await verifyAnchoredCheckpoint(snapshotHistory, snapshotChain, publicKey, snapshotReopened, new AuditAnchorStore(anchorReopened)), true);
+          } finally {
+            snapshotReopened.close();
+            anchorReopened.close();
+          }
+          console.log('Installed package signed snapshot checkpoint verification passed');
           console.log('Installed package signed snapshot audit verification passed');
           console.log('Installed package immutable snapshot verification passed');
           console.log('Installed package audit and anchor verification passed');
