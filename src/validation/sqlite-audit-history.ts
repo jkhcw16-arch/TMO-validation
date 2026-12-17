@@ -11,6 +11,15 @@ import {
   verifyLineage
 } from "./audit-lineage.js";
 
+import {
+  DEFAULT_AUDIT_RUNTIME_LIMITS,
+  validAuditRuntimeLimits,
+  checkAuditRecordLimits,
+  checkAuditHistoryLimits,
+  checkAuditChainId,
+  type AuditRuntimeLimits
+} from "./audit-runtime-limits.js";
+
 import type {
   SignedAudit
 } from "./signed-audit.js";
@@ -26,73 +35,302 @@ import type {
 export class SqliteAuditHistory {
   private readonly db: DatabaseSync;
 
-  constructor(path: string) {
+  private readonly limits:
+    Readonly<AuditRuntimeLimits>;
+
+  constructor(
+    path: string,
+    limits: AuditRuntimeLimits =
+      DEFAULT_AUDIT_RUNTIME_LIMITS
+  ) {
+    if (!validAuditRuntimeLimits(limits)) {
+      throw new TypeError(
+        "Invalid audit storage resource limits"
+      );
+    }
+
+    this.limits = Object.freeze({
+      ...limits
+    });
+
     this.db = new DatabaseSync(path);
 
-    this.db.exec(`
-      PRAGMA busy_timeout = 5000;
-      PRAGMA synchronous = FULL;
+    try {
+      this.db.exec(`
+        PRAGMA busy_timeout = 5000;
+        PRAGMA synchronous = FULL;
 
-      CREATE TABLE IF NOT EXISTS audit_history (
-        chain_id TEXT NOT NULL,
-        sequence INTEGER NOT NULL CHECK(sequence >= 0),
-        record TEXT NOT NULL,
-        record_digest TEXT NOT NULL,
-        PRIMARY KEY(chain_id, sequence)
-      );
+        CREATE TABLE IF NOT EXISTS audit_history (
+          chain_id TEXT NOT NULL,
+          sequence INTEGER NOT NULL CHECK(sequence >= 0),
+          record TEXT NOT NULL,
+          record_digest TEXT NOT NULL,
+          PRIMARY KEY(chain_id, sequence)
+        );
 
-      CREATE TABLE IF NOT EXISTS history_checkpoints (
-        chain_id TEXT PRIMARY KEY,
-        length INTEGER NOT NULL CHECK(length > 0),
-        head TEXT NOT NULL
+        CREATE TABLE IF NOT EXISTS history_checkpoints (
+          chain_id TEXT PRIMARY KEY,
+          length INTEGER NOT NULL CHECK(length > 0),
+          head TEXT NOT NULL
+        );
+      `);
+    } catch (error) {
+      this.db.close();
+      throw error;
+    }
+  }
+
+  private validChain(
+    chainId: string
+  ): boolean {
+    return (
+      checkAuditChainId(
+        chainId,
+        this.limits
+      ).status === "WITHIN_LIMITS"
+    );
+  }
+
+  private validHead(
+    head: unknown
+  ): head is string {
+    return (
+      typeof head === "string" &&
+      /^[a-f0-9]{64}$/.test(head)
+    );
+  }
+
+  private validLength(
+    length: number
+  ): boolean {
+    return (
+      Number.isSafeInteger(length) &&
+      length > 0 &&
+      length <= this.limits.maxHistoryRecords
+    );
+  }
+
+  private assertRecordBudget(
+    record: unknown
+  ): void {
+    const result = checkAuditRecordLimits(
+      record,
+      this.limits
+    );
+
+    if (result.status !== "WITHIN_LIMITS") {
+      throw new Error(
+        `Record resource limit: ${result.code}`
       );
-    `);
+    }
+  }
+
+  private assertHistoryBudget(
+    records: readonly unknown[]
+  ): void {
+    const result = checkAuditHistoryLimits(
+      records,
+      this.limits
+    );
+
+    if (result.status !== "WITHIN_LIMITS") {
+      throw new Error(
+        `History resource limit: ${result.code}`
+      );
+    }
+  }
+
+  private assertPayloadBudget(
+    record: SignedAudit
+  ): void {
+    if (
+      record === null ||
+      typeof record !== "object" ||
+      typeof record.payload !== "string"
+    ) {
+      throw new Error(
+        "Invalid signed record payload"
+      );
+    }
+
+    this.assertRecordBudget(record);
+
+    const payload = JSON.parse(
+      record.payload
+    );
+
+    this.assertRecordBudget(payload);
+  }
+
+  private copyRecord(
+    input: SignedAudit
+  ): SignedAudit {
+    this.assertRecordBudget(input);
+
+    const record = JSON.parse(
+      canonicalize(input)
+    ) as SignedAudit;
+
+    this.assertPayloadBudget(record);
+
+    return record;
   }
 
   private readRecords(
     chainId: string
   ): SignedAudit[] {
+    if (!this.validChain(chainId)) {
+      throw new Error(
+        "Invalid historical chain identifier"
+      );
+    }
+
+    const records: SignedAudit[] = [];
+
+    let totalBytes = 2;
+
     const rows = this.db.prepare(`
-      SELECT sequence, record, record_digest
+      SELECT
+        sequence,
+        length(CAST(record AS BLOB)) AS record_bytes,
+        CASE
+          WHEN typeof(record) = 'text'
+            AND length(CAST(record AS BLOB)) <= ?
+          THEN record
+          ELSE NULL
+        END AS record,
+        CASE
+          WHEN typeof(record_digest) = 'text'
+            AND length(CAST(record_digest AS BLOB)) = 64
+          THEN record_digest
+          ELSE NULL
+        END AS record_digest
       FROM audit_history
       WHERE chain_id = ?
       ORDER BY sequence
-    `).all(chainId);
+      LIMIT ?
+    `).iterate(
+      this.limits.maxRecordBytes,
+      chainId,
+      Math.min(
+        this.limits.maxHistoryRecords + 1,
+        Number.MAX_SAFE_INTEGER
+      )
+    );
 
-    return rows.map((row, index) => {
-      if (Number(row.sequence) !== index) {
-        throw new Error("Invalid historical sequence");
+    for (const row of rows) {
+      const index = records.length;
+
+      if (
+        index >= this.limits.maxHistoryRecords
+      ) {
+        throw new Error(
+          "Historical record limit exceeded"
+        );
       }
 
-      const serialized = String(row.record);
-      const record = JSON.parse(serialized) as SignedAudit;
+      if (
+        Number(row.sequence) !== index
+      ) {
+        throw new Error(
+          "Invalid historical sequence"
+        );
+      }
+
+      const recordBytes = Number(
+        row.record_bytes
+      );
+
+      if (
+        !Number.isSafeInteger(recordBytes) ||
+        recordBytes <= 0 ||
+        recordBytes > this.limits.maxRecordBytes ||
+        typeof row.record !== "string" ||
+        !this.validHead(row.record_digest)
+      ) {
+        throw new Error(
+          "Stored record resource limit exceeded"
+        );
+      }
+
+      totalBytes += recordBytes;
+
+      if (index > 0) {
+        totalBytes++;
+      }
+
+      if (
+        totalBytes > this.limits.maxHistoryBytes
+      ) {
+        throw new Error(
+          "Historical byte limit exceeded"
+        );
+      }
+
+      const serialized = row.record;
+
+      const record = JSON.parse(
+        serialized
+      ) as SignedAudit;
+
+      this.assertPayloadBudget(record);
 
       if (
         canonicalize(record) !== serialized ||
         digest(record) !== row.record_digest
       ) {
-        throw new Error("Historical record integrity failure");
+        throw new Error(
+          "Historical record integrity failure"
+        );
       }
 
-      return record;
-    });
+      records.push(record);
+    }
+
+    this.assertHistoryBudget(records);
+
+    return records;
   }
 
   readCheckpoint(
     chainId: string
   ): AuditCheckpoint | null {
+    if (!this.validChain(chainId)) {
+      return null;
+    }
+
     const row = this.db.prepare(`
-      SELECT length, head
+      SELECT
+        length,
+        CASE
+          WHEN typeof(head) = 'text'
+            AND length(CAST(head AS BLOB)) = 64
+          THEN head
+          ELSE NULL
+        END AS head
       FROM history_checkpoints
       WHERE chain_id = ?
     `).get(chainId);
 
-    return row
-      ? {
-          length: Number(row.length),
-          head: String(row.head)
-        }
-      : null;
+    if (!row) {
+      return null;
+    }
+
+    const length = Number(row.length);
+
+    if (
+      !this.validLength(length) ||
+      !this.validHead(row.head)
+    ) {
+      throw new Error(
+        "Invalid stored checkpoint"
+      );
+    }
+
+    return {
+      length,
+      head: row.head
+    };
   }
 
   private transaction<T>(
@@ -102,10 +340,13 @@ export class SqliteAuditHistory {
 
     try {
       const result = operation();
+
       this.db.exec("COMMIT");
+
       return result;
     } catch (error) {
       this.db.exec("ROLLBACK");
+
       throw error;
     }
   }
@@ -115,6 +356,8 @@ export class SqliteAuditHistory {
     sequence: number,
     record: SignedAudit
   ): void {
+    this.assertPayloadBudget(record);
+
     const inserted = this.db.prepare(`
       INSERT INTO audit_history (
         chain_id,
@@ -131,7 +374,9 @@ export class SqliteAuditHistory {
     );
 
     if (Number(inserted.changes) !== 1) {
-      throw new Error("Historical record insertion failed");
+      throw new Error(
+        "Historical record insertion failed"
+      );
     }
   }
 
@@ -141,17 +386,22 @@ export class SqliteAuditHistory {
     expectedLength: number,
     expectedHead: string
   ): void {
-    const checkpoint = this.readCheckpoint(chainId);
+    const checkpoint =
+      this.readCheckpoint(chainId);
 
     if (
       checkpoint === null ||
       checkpoint.length !== expectedLength ||
       checkpoint.head !== expectedHead
     ) {
-      throw new Error("Stored checkpoint mismatch");
+      throw new Error(
+        "Stored checkpoint mismatch"
+      );
     }
 
-    const records = this.readRecords(chainId);
+    const records = this.readRecords(
+      chainId
+    );
 
     if (
       records.length !== expectedLength ||
@@ -162,7 +412,9 @@ export class SqliteAuditHistory {
         expectedHead
       )
     ) {
-      throw new Error("Stored history verification failed");
+      throw new Error(
+        "Stored history verification failed"
+      );
     }
   }
 
@@ -171,12 +423,18 @@ export class SqliteAuditHistory {
     trust: TrustedGenesis
   ): boolean {
     try {
-      const record = JSON.parse(
-        canonicalize(input)
-      ) as SignedAudit;
+      if (
+        !this.validChain(trust.chainId) ||
+        !this.validHead(trust.expectedHead)
+      ) {
+        return false;
+      }
+
+      const record = this.copyRecord(input);
+
+      this.assertHistoryBudget([record]);
 
       if (
-        !trust.chainId.trim() ||
         !verifyLineage(
           [record],
           trust.chainId,
@@ -189,8 +447,12 @@ export class SqliteAuditHistory {
 
       return this.transaction(() => {
         if (
-          this.readCheckpoint(trust.chainId) !== null ||
-          this.readRecords(trust.chainId).length !== 0
+          this.readCheckpoint(
+            trust.chainId
+          ) !== null ||
+          this.readRecords(
+            trust.chainId
+          ).length !== 0
         ) {
           return false;
         }
@@ -215,7 +477,9 @@ export class SqliteAuditHistory {
         );
 
         if (Number(inserted.changes) !== 1) {
-          throw new Error("Genesis checkpoint insertion failed");
+          throw new Error(
+            "Genesis checkpoint insertion failed"
+          );
         }
 
         this.verifyStoredState(
@@ -239,21 +503,31 @@ export class SqliteAuditHistory {
     expectedHead: string
   ): boolean {
     try {
-      const record = JSON.parse(
-        canonicalize(input)
-      ) as SignedAudit;
+      if (
+        !this.validChain(chainId) ||
+        !this.validHead(expectedHead)
+      ) {
+        return false;
+      }
+
+      const record = this.copyRecord(input);
 
       return this.transaction(() => {
-        const checkpoint = this.readCheckpoint(chainId);
+        const checkpoint =
+          this.readCheckpoint(chainId);
 
         if (
           checkpoint === null ||
-          checkpoint.head !== expectedHead
+          checkpoint.head !== expectedHead ||
+          checkpoint.length >=
+            this.limits.maxHistoryRecords
         ) {
           return false;
         }
 
-        const records = this.readRecords(chainId);
+        const records = this.readRecords(
+          chainId
+        );
 
         if (
           records.length !== checkpoint.length ||
@@ -268,7 +542,15 @@ export class SqliteAuditHistory {
         }
 
         const nextHead = digest(record);
-        const nextRecords = [...records, record];
+
+        const nextRecords = [
+          ...records,
+          record
+        ];
+
+        this.assertHistoryBudget(
+          nextRecords
+        );
 
         if (
           !verifyLineage(
@@ -302,7 +584,9 @@ export class SqliteAuditHistory {
         );
 
         if (Number(updated.changes) !== 1) {
-          throw new Error("Checkpoint update conflict");
+          throw new Error(
+            "Checkpoint update conflict"
+          );
         }
 
         this.verifyStoredState(
@@ -325,8 +609,16 @@ export class SqliteAuditHistory {
     trustedHead: string
   ): readonly SignedAudit[] | null {
     try {
+      if (
+        !this.validChain(chainId) ||
+        !this.validHead(trustedHead)
+      ) {
+        return null;
+      }
+
       return this.transaction(() => {
-        const checkpoint = this.readCheckpoint(chainId);
+        const checkpoint =
+          this.readCheckpoint(chainId);
 
         if (
           checkpoint === null ||
@@ -335,7 +627,9 @@ export class SqliteAuditHistory {
           return null;
         }
 
-        const records = this.readRecords(chainId);
+        const records = this.readRecords(
+          chainId
+        );
 
         if (
           records.length !== checkpoint.length ||
@@ -350,7 +644,9 @@ export class SqliteAuditHistory {
         }
 
         return Object.freeze(
-          records.map(record => Object.freeze(record))
+          records.map(
+            record => Object.freeze(record)
+          )
         );
       });
     } catch {
