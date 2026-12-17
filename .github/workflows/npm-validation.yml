@@ -51,7 +51,9 @@ jobs:
             SqliteCheckpointStore,
             initializeGenesis,
             AuditAnchorStore,
-            verifyAnchoredCheckpoint
+            verifyAnchoredCheckpoint,
+            createImmutableSnapshot,
+            verifyImmutableSnapshot
           } from '@jamiekinney/tmo-validation';
 
           import { generateKeyPairSync } from 'node:crypto';
@@ -122,6 +124,25 @@ jobs:
             backend.close();
           }
 
+          const source = { nested: { value: 1 }, items: [1, 2, 3] };
+          const snapshot = createImmutableSnapshot(source);
+          assert.equal(snapshot.digest, digest(source));
+          assert.equal(verifyImmutableSnapshot(snapshot), true);
+          assert.equal(Object.isFrozen(snapshot), true);
+          assert.equal(Object.isFrozen(snapshot.value), true);
+          assert.equal(Object.isFrozen(snapshot.value.nested), true);
+          assert.equal(Object.isFrozen(snapshot.value.items), true);
+          source.nested.value = 99;
+          assert.equal(snapshot.value.nested.value, 1);
+          assert.equal(verifyImmutableSnapshot(snapshot), true);
+          assert.equal(Reflect.set(snapshot.value.nested, 'value', 99), false);
+          assert.equal(verifyImmutableSnapshot({
+            value: { nested: { value: 99 } },
+            digest: snapshot.digest
+          }), false);
+          assert.throws(() => createImmutableSnapshot(Infinity));
+          assert.throws(() => createImmutableSnapshot(undefined));
+          console.log('Installed package immutable snapshot verification passed');
           console.log('Installed package audit and anchor verification passed');
           EOF
           node smoke.mjs
