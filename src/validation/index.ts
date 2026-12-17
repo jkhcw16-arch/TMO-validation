@@ -1,3 +1,4 @@
+
 export * from "./result.js";
 export * from "./canonical.js";
 export * from "./geometry.js";
@@ -11,5 +12,5 @@ export * from "./sqlite-checkpoint.js";
 export * from "./audit-genesis.js";
 export * from "./audit-trust-anchor.js";
 export * from "./audit-anchor-store.js";
-
 export * from "./immutable-snapshot.js";
+export * from "./signed-snapshot-audit.js";
