@@ -58,7 +58,8 @@ jobs:
             signSnapshot,
             restoreSignedSnapshot,
             verifySignedSnapshot,
-            SIGNED_SNAPSHOT_SCHEMA
+            SIGNED_SNAPSHOT_SCHEMA,
+            SqliteAuditHistory
           } from '@jamiekinney/tmo-validation';
 
           import { generateKeyPairSync } from 'node:crypto';
@@ -195,6 +196,34 @@ jobs:
             snapshotReopened.close();
             anchorReopened.close();
           }
+          const durableChain = 'durable-history-smoke';
+          const durableFirst = appendAudit(durableChain, 0, null, signSnapshot({ value: 10 }, privateKey), privateKey);
+          const durableSecond = appendAudit(durableChain, 1, durableFirst, signSnapshot({ value: 20 }, privateKey), privateKey);
+          const durableTrust = { chainId: durableChain, expectedHead: digest(durableFirst), publicKey };
+          const durableHead = digest(durableSecond);
+          const durable = new SqliteAuditHistory('history.db');
+          try {
+            assert.equal(durable.initialize(durableFirst, durableTrust), true);
+            assert.equal(durable.initialize(durableFirst, durableTrust), false);
+            assert.equal(durable.append(durableChain, durableSecond, publicKey, digest(durableFirst)), true);
+            assert.deepEqual(durable.readCheckpoint(durableChain), { length: 2, head: durableHead });
+            assert.equal(durable.append(durableChain, durableSecond, publicKey, digest(durableFirst)), false);
+          } finally {
+            durable.close();
+          }
+          const durableReopened = new SqliteAuditHistory('history.db');
+          try {
+            const records = durableReopened.restore(durableChain, publicKey, durableHead);
+            assert.deepEqual(records, [durableFirst, durableSecond]);
+            assert.equal(Object.isFrozen(records), true);
+            const snapshots = records.map(record => restoreSignedSnapshot(JSON.parse(record.payload).data, publicKey));
+            assert.ok(snapshots.every(verifyFrozenSnapshot));
+            assert.deepEqual(snapshots.map(item => item.value), [{ value: 10 }, { value: 20 }]);
+            assert.equal(durableReopened.restore(durableChain, publicKey, digest(durableFirst)), null);
+          } finally {
+            durableReopened.close();
+          }
+          console.log('Installed package durable audit history verification passed');
           console.log('Installed package signed snapshot checkpoint verification passed');
           console.log('Installed package signed snapshot audit verification passed');
           console.log('Installed package immutable snapshot verification passed');
@@ -210,7 +239,8 @@ jobs:
             type TrustedGenesis,
             type CheckpointStore,
             type SignedAudit,
-            initializeGenesis
+            initializeGenesis,
+            SqliteAuditHistory
           } from '@jamiekinney/tmo-validation';
 
           const code: PrimeCode = {composite:2n,primes:[2],roles:[1],mapping:new Map([[0,2]])};
@@ -225,6 +255,9 @@ jobs:
             trust: TrustedGenesis,
             store: CheckpointStore
           ) => Promise<boolean> = initializeGenesis;
+          const historyStore: SqliteAuditHistory = new SqliteAuditHistory(':memory:');
+          const checkpoint: { readonly length: number; readonly head: string } | null = historyStore.readCheckpoint('contract');
+          historyStore.close();
           EOF
           mkdir -p node_modules/@types
           ln -s "$GITHUB_WORKSPACE/node_modules/@types/node" node_modules/@types/node
