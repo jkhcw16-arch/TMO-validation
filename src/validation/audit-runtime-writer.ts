@@ -390,9 +390,15 @@ export class AuditRuntimeWriter {
     let attempted = false;
 
     try {
+      const configuration: AuditAppendTrust = Object.freeze({
+        chainId: trust.chainId,
+        expectedHead: trust.expectedHead,
+        lineageKey: trust.lineageKey,
+        snapshotKey: trust.snapshotKey
+      });
       if (
-        !validTrust(trust, this.limits) ||
-        !validHead(trust.expectedHead)
+        !validTrust(configuration, this.limits) ||
+        !validHead(configuration.expectedHead)
       ) {
         return rejected(
           "Invalid append trust configuration"
@@ -414,111 +420,18 @@ export class AuditRuntimeWriter {
 
       const record = copyRecord(input);
 
-      const current = this.runtime.reconstruct({
-        chainId: trust.chainId,
-        lineageKey: trust.lineageKey,
-        snapshotKey: trust.snapshotKey,
-        expectedHead: trust.expectedHead
-      });
-
-      if (current.status !== "VERIFIED") {
-        return rejected(
-          "Existing history could not be authenticated"
-        );
-      }
-
-      if (
-        current.history.length >=
-        this.limits.maxHistoryRecords
-      ) {
-        return rejected(
-          "Historical record limit reached"
-        );
-      }
-
-      const records = this.history.restore(
-        trust.chainId,
-        trust.lineageKey,
-        trust.expectedHead
-      );
-
-      if (
-        records === null ||
-        records.length !== current.history.length
-      ) {
-        return rejected(
-          "Historical state changed or is unavailable"
-        );
-      }
-
-      const nextRecords = [
-        ...records,
-        record
-      ];
-
-      const historyBudget =
-        checkAuditHistoryLimits(
-          nextRecords,
-          this.limits
-        );
-
-      if (
-        historyBudget.status !== "WITHIN_LIMITS"
-      ) {
-        return rejected(
-          `Projected history limit: ${historyBudget.code}`
-        );
-      }
-
-      const head = digest(record);
-
-      if (
-        !verifyLineage(
-          nextRecords,
-          trust.chainId,
-          trust.lineageKey,
-          head
-        )
-      ) {
-        return rejected(
-          "Candidate lineage verification failed"
-        );
-      }
-
-      const snapshotDigest =
-        verifyNestedSnapshot(
-          record,
-          trust.snapshotKey,
-          this.limits
-        );
-
-      if (snapshotDigest === null) {
-        return rejected(
-          "Candidate snapshot verification failed"
-        );
-      }
-
+      // Bind verification and insertion to the same database transaction.
+      // Any result other than a transaction-level success remains non-committed.
       attempted = true;
-
-      const appended = this.history.append(
-        trust.chainId,
-        record,
-        trust.lineageKey,
-        trust.expectedHead
-      );
-
-      if (!appended) {
-        return unconfirmed(
-          "Append persistence was not confirmed"
-        );
+      const result = this.history.appendAuthenticated(record, configuration, this.limits);
+      if (result.status !== "PERSISTED") {
+        return result.status === "REJECTED"
+          ? rejected(result.reason)
+          : unconfirmed(result.reason);
       }
 
-      return this.confirm(
-        trust,
-        head,
-        records.length,
-        snapshotDigest
-      );
+      // Keep independent authentication of the persisted history after COMMIT.
+      return this.confirm(configuration, result.head, result.sequence, result.snapshotDigest);
     } catch {
       return attempted
         ? unconfirmed("Append outcome uncertain")
