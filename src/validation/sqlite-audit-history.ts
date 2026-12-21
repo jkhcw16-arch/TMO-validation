@@ -1,6 +1,8 @@
 
 import { DatabaseSync } from "node:sqlite";
 import type { KeyObject } from "node:crypto";
+import { reconstructAuditEntry } from "./audit-authenticated-entry.js";
+import type { AuditAppendTrust } from "./audit-runtime-writer.js";
 
 import {
   canonicalize,
@@ -31,6 +33,11 @@ import type {
 import type {
   AuditCheckpoint
 } from "./audit-checkpoint.js";
+
+type TransactionAppendResult =
+  | { readonly status: "PERSISTED"; readonly sequence: number;
+      readonly head: string; readonly snapshotDigest: string }
+  | { readonly status: "REJECTED" | "UNCONFIRMED"; readonly reason: string };
 
 export class SqliteAuditHistory {
   private readonly db: DatabaseSync;
@@ -563,44 +570,154 @@ export class SqliteAuditHistory {
           return false;
         }
 
-        this.insertRecord(
-          chainId,
-          records.length,
-          record
-        );
-
-        const updated = this.db.prepare(`
-          UPDATE history_checkpoints
-          SET length = ?, head = ?
-          WHERE chain_id = ?
-            AND length = ?
-            AND head = ?
-        `).run(
-          nextRecords.length,
-          nextHead,
-          chainId,
-          checkpoint.length,
-          checkpoint.head
-        );
-
-        if (Number(updated.changes) !== 1) {
-          throw new Error(
-            "Checkpoint update conflict"
-          );
-        }
-
-        this.verifyStoredState(
-          chainId,
-          trustedKey,
-          nextRecords.length,
-          nextHead
-        );
+        this.persistAppend(chainId, checkpoint, record, nextHead, trustedKey);
 
         return true;
       });
     } catch {
       return false;
     }
+  }
+
+  /**
+   * Append only after authenticating the entire projected lineage and every
+   * nested signed snapshot within the same write transaction. Never accepts
+   * a caller-supplied "already verified" flag or cached checkpoint proof.
+   * PERSISTED is internal transaction success, not post-commit confirmation.
+   */
+  appendAuthenticated(
+    input: SignedAudit,
+    trust: AuditAppendTrust,
+    runtimeLimits: AuditRuntimeLimits
+  ): TransactionAppendResult {
+    const reject = (reason: string): TransactionAppendResult =>
+      Object.freeze({ status: "REJECTED", reason });
+    let attempted = false;
+
+    try {
+      if (!validAuditRuntimeLimits(runtimeLimits)) {
+        return reject("Invalid audit runtime resource limits");
+      }
+      const limits = Object.freeze({ ...runtimeLimits });
+      const config = Object.freeze({
+        chainId: trust.chainId,
+        expectedHead: trust.expectedHead,
+        lineageKey: trust.lineageKey,
+        snapshotKey: trust.snapshotKey
+      });
+
+      if (
+        !this.validChain(config.chainId) ||
+        checkAuditChainId(config.chainId, limits).status !== "WITHIN_LIMITS" ||
+        !this.validHead(config.expectedHead) ||
+        config.lineageKey.type !== "public" ||
+        config.lineageKey.asymmetricKeyType !== "ed25519" ||
+        config.snapshotKey.type !== "public" ||
+        config.snapshotKey.asymmetricKeyType !== "ed25519"
+      ) {
+        return reject("Invalid append trust configuration");
+      }
+
+      // Capture a detached record under both limit profiles; no input reference
+      // is reused after verification. The writer also bounds the original input.
+      const candidateBudget = checkAuditRecordLimits(input, limits);
+      if (candidateBudget.status !== "WITHIN_LIMITS") {
+        return reject(`Candidate resource limit: ${candidateBudget.code}`);
+      }
+      const record = Object.freeze(this.copyRecord(input));
+
+      return this.transaction(() => {
+        const checkpoint = this.readCheckpoint(config.chainId);
+        if (checkpoint === null || checkpoint.head !== config.expectedHead) {
+          return reject("Existing history could not be authenticated");
+        }
+        if (checkpoint.length >= this.limits.maxHistoryRecords ||
+            checkpoint.length >= limits.maxHistoryRecords) {
+          return reject("Historical record limit reached");
+        }
+
+        const records = this.readRecords(config.chainId);
+        const last = records[records.length - 1];
+        if (records.length !== checkpoint.length ||
+            !last || digest(last) !== config.expectedHead) {
+          return reject("Existing history could not be authenticated");
+        }
+
+        const nextRecords = [...records, record];
+        const historyBudget = checkAuditHistoryLimits(nextRecords, limits);
+        if (historyBudget.status !== "WITHIN_LIMITS") {
+          return reject(`Projected history limit: ${historyBudget.code}`);
+        }
+        this.assertHistoryBudget(nextRecords);
+
+        // Authenticating the projected lineage from genesis verifies the prefix
+        // and candidate together. The independent old-head check above binds
+        // that prefix to the externally supplied trust anchor.
+        const head = digest(record);
+        if (!verifyLineage(nextRecords, config.chainId, config.lineageKey, head)) {
+          return reject("Candidate or historical lineage verification failed");
+        }
+
+        let snapshotDigest: string | undefined;
+        for (let sequence = 0; sequence < nextRecords.length; sequence++) {
+          const entry = reconstructAuditEntry(nextRecords[sequence]!, sequence, config, limits);
+          if (entry === null) {
+            return reject(sequence === records.length
+              ? "Candidate snapshot verification failed"
+              : "Existing history could not be authenticated");
+          }
+          if (sequence === records.length) snapshotDigest = entry.snapshot.digest;
+        }
+        if (snapshotDigest === undefined) {
+          return reject("Candidate snapshot verification failed");
+        }
+
+        // Mark an attempted write *before* the mutation, so post-insertion,
+        // rollback/commit and read-back failures are never reported as success.
+        attempted = true;
+        this.persistAppend(config.chainId, checkpoint, record, head, config.lineageKey);
+        return Object.freeze({
+          status: "PERSISTED" as const,
+          sequence: records.length,
+          head,
+          snapshotDigest
+        });
+      });
+    } catch {
+      return attempted
+        ? Object.freeze({ status: "UNCONFIRMED" as const, reason: "Append persistence was not confirmed" })
+        : reject("Append transaction verification failed");
+    }
+  }
+
+  private persistAppend(
+    chainId: string,
+    checkpoint: AuditCheckpoint,
+    record: SignedAudit,
+    nextHead: string,
+    trustedKey: KeyObject
+  ): void {
+    this.insertRecord(chainId, checkpoint.length, record);
+    const updated = this.db.prepare(`
+      UPDATE history_checkpoints
+      SET length = ?, head = ?
+      WHERE chain_id = ?
+        AND length = ?
+        AND head = ?
+    `).run(
+      checkpoint.length + 1,
+      nextHead,
+      chainId,
+      checkpoint.length,
+      checkpoint.head
+    );
+    if (Number(updated.changes) !== 1) {
+      throw new Error("Checkpoint update conflict");
+    }
+
+    // Full read-back inside the transaction is intentional: SQL triggers or
+    // storage faults may have mutated existing rows as well as the candidate.
+    this.verifyStoredState(chainId, trustedKey, checkpoint.length + 1, nextHead);
   }
 
   restore(

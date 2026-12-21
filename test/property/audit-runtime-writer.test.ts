@@ -442,8 +442,8 @@ describe("authenticated audit runtime writer", () => {
       );
 
       const persistence = vi.spyOn(
-        store,
-        "append"
+        store as unknown as { insertRecord: (...args: unknown[]) => void },
+        "insertRecord"
       );
 
       expect(
@@ -554,8 +554,8 @@ describe("authenticated audit runtime writer", () => {
     withWriter((writer, store, f) => {
       initialize(writer, f);
 
-      vi.spyOn(store, "append")
-        .mockReturnValueOnce(false);
+      vi.spyOn(store, "appendAuthenticated")
+        .mockReturnValueOnce({ status: "UNCONFIRMED", reason: "Synthetic persistence failure" });
 
       expect(
         writer.append(
@@ -592,21 +592,8 @@ describe("authenticated audit runtime writer", () => {
     withWriter((writer, store, f) => {
       initialize(writer, f);
 
-      const restore = store.restore.bind(store);
-      let calls = 0;
-
-      vi.spyOn(store, "restore")
-        .mockImplementation(
-          (id, key, head) => {
-            calls++;
-
-            if (calls === 3) {
-              return null;
-            }
-
-            return restore(id, key, head);
-          }
-        );
+      // Only the independent post-commit replay uses restore now.
+      vi.spyOn(store, "restore").mockReturnValueOnce(null);
 
       expect(
         writer.append(
@@ -625,7 +612,7 @@ describe("authenticated audit runtime writer", () => {
     withWriter((writer, store, f) => {
       initialize(writer, f);
 
-      vi.spyOn(store, "append")
+      vi.spyOn(store, "appendAuthenticated")
         .mockImplementationOnce(() => {
           throw new Error("Synthetic storage failure");
         });

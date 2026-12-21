@@ -5,31 +5,16 @@ import {
   SqliteAuditHistory
 } from "./sqlite-audit-history.js";
 
-import {
-  restoreSignedSnapshot
-} from "./signed-snapshot-audit.js";
-
-import {
-  verifyFrozenSnapshot,
-  type ImmutableSnapshot
-} from "./immutable-snapshot.js";
+import type { ImmutableSnapshot } from "./immutable-snapshot.js";
+import { reconstructAuditEntry } from "./audit-authenticated-entry.js";
 
 import {
   DEFAULT_AUDIT_RUNTIME_LIMITS,
   validAuditRuntimeLimits,
-  checkAuditRecordLimits,
   checkAuditHistoryLimits,
   checkAuditChainId,
   type AuditRuntimeLimits
 } from "./audit-runtime-limits.js";
-
-import {
-  digest
-} from "./canonical.js";
-
-import type {
-  SignedAudit
-} from "./signed-audit.js";
 
 export const AUDIT_RUNTIME_VERSION =
   "1.0.0" as const;
@@ -81,96 +66,6 @@ function isTrustedKey(
     key.type === "public" &&
     key.asymmetricKeyType === "ed25519"
   );
-}
-
-function withinRecordLimits(
-  input: unknown,
-  limits: AuditRuntimeLimits
-): boolean {
-  return (
-    checkAuditRecordLimits(
-      input,
-      limits
-    ).status === "WITHIN_LIMITS"
-  );
-}
-
-function reconstructEntry(
-  record: SignedAudit,
-  sequence: number,
-  trust: AuditRuntimeTrust,
-  limits: AuditRuntimeLimits
-): AuthenticatedHistoryEntry | null {
-  try {
-    if (
-      !withinRecordLimits(record, limits) ||
-      typeof record.payload !== "string"
-    ) {
-      return null;
-    }
-
-    const payload = JSON.parse(record.payload);
-
-    if (
-      !withinRecordLimits(payload, limits) ||
-      payload === null ||
-      typeof payload !== "object" ||
-      Array.isArray(payload) ||
-      payload.chainId !== trust.chainId ||
-      payload.sequence !== sequence
-    ) {
-      return null;
-    }
-
-    const nested = payload.data;
-
-    if (
-      !withinRecordLimits(nested, limits) ||
-      nested === null ||
-      typeof nested !== "object" ||
-      Array.isArray(nested) ||
-      typeof nested.payload !== "string"
-    ) {
-      return null;
-    }
-
-    const nestedPayload = JSON.parse(
-      nested.payload
-    );
-
-    if (
-      !withinRecordLimits(
-        nestedPayload,
-        limits
-      )
-    ) {
-      return null;
-    }
-
-    const snapshot = restoreSignedSnapshot(
-      nested,
-      trust.snapshotKey
-    );
-
-    if (
-      snapshot === null ||
-      !withinRecordLimits(
-        snapshot,
-        limits
-      ) ||
-      !verifyFrozenSnapshot(snapshot)
-    ) {
-      return null;
-    }
-
-    return Object.freeze({
-      sequence,
-      recordDigest: digest(record),
-      snapshot
-    });
-  } catch {
-    return null;
-  }
 }
 
 export class AuditRuntime {
@@ -289,7 +184,7 @@ export class AuditRuntime {
           );
         }
 
-        const entry = reconstructEntry(
+        const entry = reconstructAuditEntry(
           record,
           sequence,
           trust,

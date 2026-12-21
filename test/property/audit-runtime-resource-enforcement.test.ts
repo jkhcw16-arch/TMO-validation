@@ -507,8 +507,8 @@ describe("writer resource enforcement before persistence", () => {
       ).toBe("COMMITTED");
 
       const append = vi.spyOn(
-        store,
-        "append"
+        store as unknown as { insertRecord: (...args: unknown[]) => void },
+        "insertRecord"
       );
 
       expect(
@@ -562,8 +562,8 @@ describe("writer resource enforcement before persistence", () => {
       ).toBe("COMMITTED");
 
       const append = vi.spyOn(
-        store,
-        "append"
+        store as unknown as { insertRecord: (...args: unknown[]) => void },
+        "insertRecord"
       );
 
       expect(
