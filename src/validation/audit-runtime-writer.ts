@@ -419,6 +419,26 @@ export class AuditRuntimeWriter {
       }
 
       const record = copyRecord(input);
+      // Independently bind the eventual transaction receipt to this exact
+      // candidate and the externally supplied predecessor. The storage
+      // transaction still authenticates the entire projected lineage.
+      if (typeof record.payload !== "string") {
+        return rejected("Candidate lineage verification failed");
+      }
+      const position = JSON.parse(record.payload);
+      if (
+        !position ||
+        typeof position !== "object" ||
+        Array.isArray(position) ||
+        position.chainId !== configuration.chainId ||
+        position.previous !== configuration.expectedHead ||
+        !Number.isSafeInteger(position.sequence) ||
+        position.sequence <= 0
+      ) {
+        return rejected("Candidate lineage verification failed");
+      }
+      const candidateHead = digest(record);
+      const candidateSequence: number = position.sequence;
 
       // Bind verification and insertion to the same database transaction.
       // Any result other than a transaction-level success remains non-committed.
@@ -430,8 +450,12 @@ export class AuditRuntimeWriter {
           : unconfirmed(result.reason);
       }
 
+      if (result.head !== candidateHead || result.sequence !== candidateSequence) {
+        return unconfirmed("Append persistence receipt does not match candidate");
+      }
+
       // Keep independent authentication of the persisted history after COMMIT.
-      return this.confirm(configuration, result.head, result.sequence, result.snapshotDigest);
+      return this.confirm(configuration, candidateHead, candidateSequence, result.snapshotDigest);
     } catch {
       return attempted
         ? unconfirmed("Append outcome uncertain")

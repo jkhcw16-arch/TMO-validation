@@ -134,6 +134,19 @@ describe("transaction-scoped integrated audit append", () => {
     }
   });
 
+  it("does not confirm an authenticated but unrelated persistence receipt", () => {
+    withStore((store, writer, db) => {
+      vi.spyOn(store, "appendAuthenticated").mockReturnValueOnce({
+        status: "PERSISTED",
+        head: firstHead,
+        sequence: 0,
+        snapshotDigest: digest({ status: "INDETERMINATE", limitations: ["pending"] })
+      });
+      expect(writer.append(second, appendTrust).status).toBe("UNCONFIRMED");
+      expectGenesis(store, db);
+    });
+  });
+
   it("does not turn post-commit uncertainty into rejection or success", () => {
     withStore((store, writer) => {
       vi.spyOn(store, "restore").mockReturnValueOnce(null);
