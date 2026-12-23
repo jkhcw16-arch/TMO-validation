@@ -5,7 +5,7 @@ export * from "./geometry.js";
 export * from "./prime-code.js";
 export * from "./rotation.js";
 export * from "./threshold.js";
-export * from "./signed-audit.js";
+export { signAudit, verifyAudit, type SignedAudit } from "./signed-audit.js";
 export * from "./audit-lineage.js";
 export * from "./audit-checkpoint.js";
 export * from "./sqlite-checkpoint.js";

@@ -1,5 +1,6 @@
 import { sign, verify, type KeyObject } from "node:crypto";
 import { canonicalize, digest } from "./canonical.js";
+import { checkAuditRecordLimits, type AuditRuntimeLimits } from "./audit-runtime-limits.js";
 
 export interface SignedAudit {
   readonly version: "audit-v1";
@@ -20,16 +21,34 @@ export function signAudit(record: unknown, key: KeyObject): SignedAudit {
     signature: sign(null, message("audit-v1", payload, hash), key).toString("base64") });
 }
 
-export function verifyAudit(input: unknown, trustedKey: KeyObject): boolean {
+/**
+ * Internal authentication primitive: parse the exact signed payload once.
+ * The returned JSON is detached from the input and belongs to this invocation.
+ * No caller-provided digest, parsed object, or verification flag is trusted.
+ * Optional runtime limits bound the decoded payload before canonicalization.
+ */
+export function authenticateAuditPayload(
+  input: unknown,
+  trustedKey: KeyObject,
+  limits?: AuditRuntimeLimits
+): { readonly payload: unknown } | null {
   try {
-    if (trustedKey.type !== "public" || trustedKey.asymmetricKeyType !== "ed25519") return false;
-    if (typeof input !== "object" || input === null) return false;
-    const a = input as Partial<SignedAudit>;
-    if (Object.keys(a).sort().join(",") !== "digest,payload,signature,version") return false;
-    if (a.version !== "audit-v1" || typeof a.payload !== "string" || typeof a.digest !== "string" || typeof a.signature !== "string") return false;
-    if (canonicalize(JSON.parse(a.payload)) !== a.payload || digest(a.payload) !== a.digest) return false;
-    const sig = Buffer.from(a.signature, "base64");
-    if (sig.length !== 64 || sig.toString("base64") !== a.signature) return false;
-    return verify(null, message(a.version, a.payload, a.digest), trustedKey, sig);
-  } catch { return false; }
+    if (trustedKey.type !== "public" || trustedKey.asymmetricKeyType !== "ed25519") return null;
+    if (typeof input !== "object" || input === null) return null;
+    if (Object.keys(input).sort().join(",") !== "digest,payload,signature,version") return null;
+    const { version, payload, digest: hash, signature } = input as Partial<SignedAudit>;
+    if (version !== "audit-v1" || typeof payload !== "string" || typeof hash !== "string" || typeof signature !== "string") return null;
+    const parsed: unknown = JSON.parse(payload);
+    if (limits !== undefined && checkAuditRecordLimits(parsed, limits).status !== "WITHIN_LIMITS") return null;
+    // digest(string) hashes the canonical JSON string, not the raw UTF-8 string.
+    if (canonicalize(parsed) !== payload || digest(payload) !== hash) return null;
+    const sig = Buffer.from(signature, "base64");
+    if (sig.length !== 64 || sig.toString("base64") !== signature) return null;
+    if (!verify(null, message(version, payload, hash), trustedKey, sig)) return null;
+    return { payload: parsed };
+  } catch { return null; }
+}
+
+export function verifyAudit(input: unknown, trustedKey: KeyObject): boolean {
+  return authenticateAuditPayload(input, trustedKey) !== null;
 }
