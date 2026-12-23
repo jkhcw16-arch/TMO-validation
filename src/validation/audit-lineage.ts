@@ -1,6 +1,6 @@
 import type { KeyObject } from "node:crypto";
 import { digest } from "./canonical.js";
-import { signAudit, verifyAudit, type SignedAudit } from "./signed-audit.js";
+import { signAudit, authenticateAuditPayload, type SignedAudit } from "./signed-audit.js";
 
 export function appendAudit(chainId: string, sequence: number, previous: SignedAudit | null, data: unknown, key: KeyObject): SignedAudit {
   if (!chainId || !Number.isSafeInteger(sequence) || sequence < 0 || (sequence === 0) !== (previous === null)) throw new TypeError("Invalid lineage position");
@@ -13,8 +13,10 @@ export function verifyLineage(records: readonly SignedAudit[], chainId: string, 
     let previous: string | null = null;
     for (let i = 0; i < records.length; i++) {
       const record = records[i];
-      if (!record || !verifyAudit(record, key)) return false;
-      const payload = JSON.parse(record.payload);
+      if (!record) return false;
+      const authenticated = authenticateAuditPayload(record, key);
+      if (authenticated === null) return false;
+      const payload = authenticated.payload as Record<string, unknown> | null;
       if (!payload || Object.keys(payload).sort().join(",") !== "chainId,data,previous,sequence" ||
           payload.chainId !== chainId || payload.sequence !== i || payload.previous !== previous) return false;
       previous = digest(record);

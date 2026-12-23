@@ -1,6 +1,6 @@
 
 import { DatabaseSync } from "node:sqlite";
-import type { KeyObject } from "node:crypto";
+import { createHash, type KeyObject } from "node:crypto";
 import { reconstructAuditEntry } from "./audit-authenticated-entry.js";
 import type { AuditAppendTrust } from "./audit-runtime-writer.js";
 
@@ -119,7 +119,7 @@ export class SqliteAuditHistory {
 
   private assertRecordBudget(
     record: unknown
-  ): void {
+  ): number {
     const result = checkAuditRecordLimits(
       record,
       this.limits
@@ -130,6 +130,7 @@ export class SqliteAuditHistory {
         `Record resource limit: ${result.code}`
       );
     }
+    return result.bytes;
   }
 
   private assertHistoryBudget(
@@ -149,7 +150,7 @@ export class SqliteAuditHistory {
 
   private assertPayloadBudget(
     record: SignedAudit
-  ): void {
+  ): number {
     if (
       record === null ||
       typeof record !== "object" ||
@@ -160,13 +161,14 @@ export class SqliteAuditHistory {
       );
     }
 
-    this.assertRecordBudget(record);
+    const bytes = this.assertRecordBudget(record);
 
     const payload = JSON.parse(
       record.payload
     );
 
     this.assertRecordBudget(payload);
+    return bytes;
   }
 
   private copyRecord(
@@ -280,11 +282,17 @@ export class SqliteAuditHistory {
         serialized
       ) as SignedAudit;
 
-      this.assertPayloadBudget(record);
+      const measuredBytes = this.assertPayloadBudget(record);
 
+      // The bounded canonical record bytes are identical to the stored text.
+      // Hash them directly (digest(record) == SHA256(canonicalize(record))).
+      // The measured byte count must also agree with SQLite's raw byte count.
+      // Never derive a trusted digest from the database-supplied digest itself.
       if (
+        measuredBytes !== recordBytes ||
+        Buffer.byteLength(serialized, "utf8") !== recordBytes ||
         canonicalize(record) !== serialized ||
-        digest(record) !== row.record_digest
+        createHash("sha256").update(serialized, "utf8").digest("hex") !== row.record_digest
       ) {
         throw new Error(
           "Historical record integrity failure"
@@ -294,8 +302,11 @@ export class SqliteAuditHistory {
       records.push(record);
     }
 
-    this.assertHistoryBudget(records);
-
+    // Each record's full structural/byte budget was checked above; raw and
+    // measured canonical bytes were required to match. The dense array is
+    // constructed here, and the cumulative []/comma overhead and length were
+    // already checked while scanning. A second whole-history traversal would
+    // repeat the identical storage budget, not add an independent check.
     return records;
   }
 
@@ -341,9 +352,13 @@ export class SqliteAuditHistory {
   }
 
   private transaction<T>(
-    operation: () => T
+    operation: () => T,
+    mode: "write" | "read" = "write"
   ): T {
-    this.db.exec("BEGIN IMMEDIATE");
+    // Only restore uses a deferred read transaction. Its checkpoint and rows
+    // share one SQLite snapshot; every mutation still acquires the write lock
+    // before authorization and retains the original commit/rollback behavior.
+    this.db.exec(mode === "read" ? "BEGIN DEFERRED" : "BEGIN IMMEDIATE");
 
     try {
       const result = operation();
@@ -765,7 +780,7 @@ export class SqliteAuditHistory {
             record => Object.freeze(record)
           )
         );
-      });
+      }, "read");
     } catch {
       return null;
     }

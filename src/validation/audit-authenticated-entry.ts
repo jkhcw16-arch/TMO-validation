@@ -1,9 +1,16 @@
 import type { AuditRuntimeTrust, AuthenticatedHistoryEntry } from "./audit-runtime.js";
-import type { SignedAudit } from "./signed-audit.js";
+import { authenticateAuditPayload, type SignedAudit } from "./signed-audit.js";
 import { checkAuditRecordLimits, type AuditRuntimeLimits } from "./audit-runtime-limits.js";
-import { restoreSignedSnapshot } from "./signed-snapshot-audit.js";
-import { verifyFrozenSnapshot } from "./immutable-snapshot.js";
+import { SIGNED_SNAPSHOT_SCHEMA } from "./signed-snapshot-audit.js";
+import { verifyFrozenSnapshot, type ImmutableSnapshot } from "./immutable-snapshot.js";
 import { digest } from "./canonical.js";
+
+function freezeParsedJson(value: unknown): void {
+  if (value !== null && typeof value === "object") {
+    for (const child of Object.values(value)) freezeParsedJson(child);
+    Object.freeze(value);
+  }
+}
 
 function withinRecordLimits(
   input: unknown,
@@ -61,34 +68,31 @@ export function reconstructAuditEntry(
       return null;
     }
 
-    const nestedPayload = JSON.parse(
-      nested.payload
-    );
+    // The envelope itself came from our own JSON.parse. Authenticate and
+    // parse its exact signed payload in one operation, retaining the decoded
+    // resource-budget check before signature/canonicalization work.
+    const authenticated = authenticateAuditPayload(nested, trust.snapshotKey, limits);
+    if (authenticated === null) return null;
+    const nestedPayload = authenticated.payload;
 
     if (
-      !withinRecordLimits(
-        nestedPayload,
-        limits
-      )
-    ) {
-      return null;
-    }
+      nestedPayload === null ||
+      typeof nestedPayload !== "object" ||
+      Array.isArray(nestedPayload) ||
+      Object.keys(nestedPayload).sort().join(",") !== "schema,snapshot"
+    ) return null;
+    const decoded = nestedPayload as { schema: unknown; snapshot: unknown };
+    if (decoded.schema !== SIGNED_SNAPSHOT_SCHEMA ||
+        !withinRecordLimits(decoded.snapshot, limits)) return null;
 
-    const snapshot = restoreSignedSnapshot(
-      nested,
-      trust.snapshotKey
-    );
-
-    if (
-      snapshot === null ||
-      !withinRecordLimits(
-        snapshot,
-        limits
-      ) ||
-      !verifyFrozenSnapshot(snapshot)
-    ) {
-      return null;
-    }
+    // This is fresh, bounded JSON from the authenticated nested string, not
+    // a caller-owned object. Freeze that detached tree in place. Independently
+    // verify the exact snapshot shape, its canonical digest and deep freezing,
+    // rather than reconstructing and re-hashing multiple equivalent copies.
+    freezeParsedJson(decoded.snapshot);
+    if (!verifyFrozenSnapshot(decoded.snapshot)) return null;
+    const frozen = decoded.snapshot as ImmutableSnapshot;
+    const snapshot = Object.freeze({ value: frozen.value, digest: frozen.digest });
 
     return Object.freeze({
       sequence,
