@@ -42,5 +42,6 @@ jobs:
       - name: Regression and property tests
         run: |
           npm ci
+          npm run build
           npm run ci
           npm run test:property
