@@ -1,0 +1,46 @@
+name: Private staging qualification
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualify:
+    if: github.head_ref == 'release/1.0.1-rc.1-staging' || github.ref_name == 'release/1.0.1-rc.1-staging'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Preserve baseline outside approved release changes
+        run: |
+          python3 - <<'PY'
+          import subprocess
+          allowed={'package.json','package-lock.json','release/inventory.json','scripts/build-staging-release.py','scripts/build-release.sh','.github/workflows/staging-qualification.yml'}
+          changed=set(subprocess.check_output(['git','diff','--name-only','617951f04a32a2505c9b8cd8b681a1df8a23da26','HEAD'],text=True).splitlines())
+          assert changed <= allowed, changed-allowed
+          PY
+      - name: Reproduce independent builds
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          for n in a b; do
+            python3 scripts/build-staging-release.py HEAD "$tmp/$n"
+            mkdir "$tmp/$n/src"
+            tar -xzf "$tmp/$n/"*.tar.gz -C "$tmp/$n/src"
+            (cd "$tmp/$n/src"; npm ci; npm run build; npm pack --ignore-scripts --pack-destination "$tmp/$n")
+            (cd "$tmp/$n"; sha256sum -c SHA256SUMS.txt)
+          done
+          for f in "$tmp/a/"*.tar.gz "$tmp/a/"*.zip "$tmp/a/"*.tgz "$tmp/a/provenance.json"; do cmp "$f" "$tmp/b/${f##*/}"; done
+          echo 'Independent source and runtime builds identical'
+      - name: Regression and property tests
+        run: |
+          npm ci
+          npm run ci
+          npm run test:property

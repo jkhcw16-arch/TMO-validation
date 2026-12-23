@@ -25,7 +25,7 @@
     "typescript": "7.0.2",
     "vitest": "5.1.0"
   },
-  "version": "1.0.0",
+  "version": "1.0.1-rc.1",
   "description": "TMO validation primitives and property-tested invariants",
   "license": "SEE LICENSE IN LICENSE",
   "files": [
@@ -37,9 +37,5 @@
       "types": "./dist-lib/index.d.ts",
       "import": "./dist-lib/index.js"
     }
-  },
-  "publishConfig": {
-    "access": "public",
-    "registry": "https://registry.npmjs.org/"
   }
 }
