@@ -1,0 +1,58 @@
+name: Private staging qualification
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualify:
+    if: github.head_ref == 'release/1.0.1-rc.1-staging' || github.ref_name == 'release/1.0.1-rc.1-staging'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.24.0'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.16'
+      - name: Preserve reviewed integrated baseline outside approved packaging changes
+        run: |
+          python3 - <<'PY'
+          import pathlib, subprocess, json
+          baseline='7405e17b9d1ea6324853e6a8aba7089823f583a2'
+          subprocess.check_call(['git','merge-base','--is-ancestor',baseline,'HEAD'])
+          allowed={'package.json','package-lock.json','release/inventory.json','scripts/build-staging-release.py','scripts/build-release.sh','.github/workflows/staging-qualification.yml','scripts/qualify-staging-release.sh','scripts/staging-installed-smoke.mjs','scripts/staging-installed-contract.mts'}
+          changed=set(subprocess.check_output(['git','diff','--name-only',baseline,'HEAD'],text=True).splitlines())
+          assert changed <= allowed, changed-allowed
+          inventory=set(json.loads(pathlib.Path('release/inventory.json').read_text()))
+          tracked=set(subprocess.check_output(['git','ls-tree','-r','--name-only','HEAD'],text=True).splitlines())
+          required={p for p in tracked if p.startswith(('src/','test/'))}
+          required |= {'scripts/copy-ca-legacy.mjs','benchmarks/audit-runtime/load.mjs','scripts/qualify-staging-release.sh','scripts/staging-installed-smoke.mjs','scripts/staging-installed-contract.mts'}
+          assert required <= inventory, required-inventory
+          assert inventory <= tracked, inventory-tracked
+          PY
+      - name: Reproduce independent source and runtime archives and run clean extraction qualification
+        run: bash scripts/qualify-staging-release.sh HEAD "$RUNNER_TEMP/tmo-private-staging"
+      - name: Verify historical reference archive retained byte-for-byte
+        run: |
+          printf '%s  %s\n' 'a7aac3ab8333acefd3cc3c1e6180d52d74605bf6ffe6e794137a02732bdbc5ac' 'release-inputs/TMO-LE-v0.1.0-CANDIDATE.zip' | sha256sum --check --strict -
+          d=$(mktemp -d)
+          unzip -q release-inputs/TMO-LE-v0.1.0-CANDIDATE.zip -d "$d"
+          (cd "$d"; sha256sum --check --strict release/SHA256SUMS.txt; openssl pkeyutl -verify -pubin -inkey provenance/TMO-LE-provenance-public.pem -rawin -in provenance/TMO-LE-PROVENANCE.json -sigfile provenance/TMO-LE-PROVENANCE.sig)
+          python3 - "$d" <<'PYCODE'
+          import sys, json, pathlib, hashlib
+          root=pathlib.Path(sys.argv[1])
+          manifest=json.loads((root/'provenance/TMO-LE-PROVENANCE.json').read_bytes())
+          assert len(manifest['signed_subjects']) == 4
+          for subject in manifest['signed_subjects']:
+              assert hashlib.sha256((root/subject['path']).read_bytes()).hexdigest() == subject['sha256'], subject['path']
+          print('4/4 signed historical subjects verified; signer identity is self-asserted.')
+          PYCODE
+      # No artifact upload or publication: the candidate remains private.
