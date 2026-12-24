@@ -29,6 +29,7 @@ consumer="$out/consumer"
 mkdir "$consumer"
 cp "$src/scripts/staging-installed-smoke.mjs" "$consumer/smoke.mjs"
 cp "$src/scripts/staging-installed-contract.mts" "$consumer/contract.mts"
+cp "$src/scripts/staging-le-context-proof-smoke.mjs" "$consumer/le-context-proof-smoke.mjs"
 cp "$src/scripts/core-package-smoke.mjs" "$consumer/core-package-smoke.mjs"
 cp "$src/scripts/core-package-contract.mts" "$consumer/core-package-contract.mts"
 cp -r "$src/test/ed/fixtures/retained-production" "$consumer/fixtures"
@@ -47,6 +48,7 @@ cp -r "$src/test/ed/fixtures/retained-production" "$consumer/fixtures"
   cmp "$pkg/src/profiles/ed/LICENSE" "$src/src/profiles/ed/LICENSE"
   node smoke.mjs
   node core-package-smoke.mjs
+  node le-context-proof-smoke.mjs
   "$src/node_modules/.bin/tsc" --types node --noEmit --strict --target ES2022 --module NodeNext --moduleResolution NodeNext contract.mts core-package-contract.mts
 )
 echo 'Clean installed package, profile notices, strict TS and authenticated replay verified'

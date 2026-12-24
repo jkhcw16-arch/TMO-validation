@@ -60,3 +60,9 @@ import { qualifyLEReview, verifyLEBoundReview, type LEBoundReview, type LEBoundR
 const leQualifier: (input: LEBoundReviewInput, trust: LEReviewTrust) => LEBoundReview = qualifyLEReview;
 const leReplay: (receipt: unknown, input: LEBoundReviewInput, trust: LEReviewTrust) => boolean = verifyLEBoundReview;
 void [leQualifier, leReplay];
+
+import { consumeLEContextProof,deriveLEProofContext,leProofCheckpointSnapshot,LE_CONTEXT_PROOF_SCHEMA,type LEContextProofTrust,type LEContextBoundProof,type LEProofIssuance,type LEProofContext,type LEContextProofOutcome } from '@jamiekinney/tmo-validation/profiles/le';
+const redeem: (receipt: unknown,input: LEBoundReviewInput,trust: LEContextProofTrust)=>Promise<LEContextProofOutcome>=consumeLEContextProof;
+const derive: (input: LEBoundReviewInput,issuance: LEProofIssuance,trust: Pick<LEContextProofTrust,'review'|'actor'|'now'|'maxLifetimeMs'>)=>LEProofContext|null=deriveLEProofContext;
+const proofSchema: LEContextBoundProof['schema']=LE_CONTEXT_PROOF_SCHEMA;
+void [redeem,derive,proofSchema,leProofCheckpointSnapshot];
