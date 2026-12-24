@@ -36,3 +36,49 @@ REJECT, not that it is REVIEW-ready.
 
 This candidate neither modifies historical signed releases nor produces a
 CA handoff. An integrated durable signed ED→LE→CA workflow is a separate gate.
+
+## Context-bound proof redemption V2
+
+The separate `TMO_LE_CONTEXT_BOUND_PROOF_V2` contract binds the canonical
+SHA-256 of the full input (including evidence array order and actual raw
+bytes), request, independently authenticated actor/key and grant, exact
+matter/proposition/purpose/role/action/scope, every evidence receipt ID,
+source, factor, artifact and envelope digest, pinned policy version and
+digest, LE profile 1.0.0, proof schema 2.0.0, and complete recomputed guard
+and obligation rows (8 guards, 19 obligations). The signed actor proof also
+binds the authenticated lineage's current checkpoint chain/length/head.
+Issuance cannot predate cutoff or exceed trusted now; expiry is exclusive,
+within policy and grant validity and the operator's configured lifetime
+(up to one day). A 128–256-bit hex replay identifier is mandatory.
+
+`deriveLEProofContext` only prepares a context. The independent audit authority
+must derive and attest that same context digest in a separately signed
+`leProofCheckpointSnapshot` lineage entry, then publish its checkpoint
+through the external authority. The actor signs an exact
+`LEContextBoundProof` envelope using their distinct Ed25519 key. Neither
+key possession nor a supplied grant is a real-world identity check:
+the host must provision current actor grants and a policy-version-to-
+signed-envelope digest mapping independently of the submitted proof.
+Existing V1 policy bytes and historical signed SHACL releases are unchanged.
+
+`consumeLEContextProof` independently derives all obligations from original
+authenticated observations and current pinned trust, checks the actor proof,
+reconstructs lineage using public lineage and snapshot keys, matches the
+current external checkpoint before and after verification, and atomically
+claims the actor/replay ID using a durable externally controlled replay store
+(CheckpointStore CAS, separate from restorable local history). A changed
+checkpoint, grant, expired clock, lost acknowledgement, missing authority,
+corruption, replay or mismatched obligation yields HOLD/REJECTED. Once claimed,
+an uncertain redemption is not retried or cleared. Independent external
+custody and live identity/clock integration are deployment responsibilities;
+there is no distributed transaction across checkpoint and replay stores.
+The method returns `CONSUMED_FOR_REVIEW` only when all conditions agree and
+always returns `authorization: NOT_AUTHORIZED`. It neither permits operational
+execution nor replaces the professional workspace's separately signed receipt
+requirements. Existing V1 and structural APIs remain distinct.
+
+The confirmed security-branch cross-guard failure substitution and indexed
+proof-row traversal patches are reconciled with the newer main branch's
+proxy/subclass rejection and explicit enforcement prohibition. Failure codes
+must correspond to their guard; the V2 proof additionally compares every
+obligation row against independent input-based recomputation.
