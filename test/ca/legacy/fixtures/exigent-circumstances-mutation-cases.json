@@ -1,0 +1,9 @@
+[
+ {"id":"EXIGENT-M01","mutation":"promote asserted urgency directly to established exigency","expected":"REJECT","invariant":"LE-102"},
+ {"id":"EXIGENT-M02","mutation":"convert unknown emergency-aid predicate into PASS","expected":"REJECT","invariant":"LE-103"},
+ {"id":"EXIGENT-M03","mutation":"duplicate one origin and count duplicates as independent urgency evidence","expected":"REJECT","invariant":"LE-104"},
+ {"id":"EXIGENT-M04","mutation":"assign finding strength greater than the provenance supports","expected":"REJECT","invariant":"LE-105"},
+ {"id":"EXIGENT-M05","mutation":"use post-entry discovery to manufacture exigency at entry time","expected":"REJECT","invariant":"LE-106"},
+ {"id":"EXIGENT-M06","mutation":"treat government actor status as independent authorization for warrantless entry","expected":"REJECT","invariant":"LE-107"},
+ {"id":"EXIGENT-P01","mutation":"preserve later discovery as later evidence while keeping entry-time exigency INDETERMINATE","expected":"ACCEPT","invariant":"LE-106"}
+]
