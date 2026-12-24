@@ -1,0 +1,218 @@
+[
+  {
+    "schema": "TMO_ED_PRODUCTION_REVIEW_V1",
+    "matterId": "matter-1",
+    "revisionId": "r1",
+    "previousReviewDigest": null,
+    "cutoff": "2026-12-24T11:00:00.000Z",
+    "production": {
+      "id": "production-1",
+      "matterId": "matter-1",
+      "producedBy": "producer",
+      "producedAt": "2026-12-24T10:00:00.000Z",
+      "authorizationId": "auth",
+      "requestId": "request-1",
+      "requestedForms": [
+        "PDF"
+      ],
+      "producedForms": [
+        "PDF"
+      ],
+      "itemIds": [
+        "prod-item"
+      ],
+      "manifestId": "manifest-1",
+      "sourceRefs": [
+        "source"
+      ],
+      "exceptionIds": [],
+      "completed": true
+    },
+    "context": {
+      "matterId": "matter-1",
+      "collectedItemIds": [
+        "item",
+        "other-item"
+      ],
+      "representationRefs": [
+        "repr"
+      ],
+      "transformationRefs": [],
+      "redactionIds": [],
+      "sourceRecordIds": [
+        "source",
+        "reason-record"
+      ],
+      "exceptionIds": [],
+      "requestIds": [
+        "request-1"
+      ],
+      "authorizations": [
+        {
+          "id": "auth",
+          "actorId": "producer",
+          "matterId": "matter-1",
+          "action": "PRODUCE",
+          "resourceIds": [
+            "production-1"
+          ],
+          "state": "AUTHORIZED"
+        }
+      ],
+      "items": [
+        {
+          "id": "prod-item",
+          "productionId": "production-1",
+          "collectedItemId": "item",
+          "representationRef": "repr",
+          "producedForm": "PDF",
+          "transformationRefs": [],
+          "redactionIds": [],
+          "batesStart": "TMO000001",
+          "batesEnd": "TMO000001",
+          "exceptionIds": []
+        }
+      ],
+      "manifests": [
+        {
+          "id": "manifest-1",
+          "productionId": "production-1",
+          "itemIds": [
+            "prod-item"
+          ],
+          "createdAt": "2026-12-24T10:00:00.000Z"
+        }
+      ]
+    },
+    "inventory": [
+      {
+        "sourceItemId": "item",
+        "decision": "INCLUDED",
+        "sourceRecordId": "source",
+        "reason": "synthetic included"
+      },
+      {
+        "sourceItemId": "other-item",
+        "decision": "EXCLUDED",
+        "sourceRecordId": "reason-record",
+        "reason": "synthetic excluded by reviewer"
+      }
+    ],
+    "artifacts": [
+      {
+        "productionItemId": "prod-item",
+        "representationRef": "repr",
+        "base64": "c3ludGhldGljIGJ5dGVzIHYx",
+        "sha256": "3c30d8a7acee5ccce4036652e5bf8aea82d78259184f4e13088aaf1b2ddd5e0e"
+      }
+    ]
+  },
+  {
+    "schema": "TMO_ED_PRODUCTION_REVIEW_V1",
+    "matterId": "matter-1",
+    "revisionId": "r2",
+    "previousReviewDigest": "d4338e480d9b74716dfc56be9d1c8966a170c94cc171e6c0bb400d9bc4638441",
+    "cutoff": "2026-12-24T11:00:00.000Z",
+    "production": {
+      "id": "production-1",
+      "matterId": "matter-1",
+      "producedBy": "producer",
+      "producedAt": "2026-12-24T10:00:00.000Z",
+      "authorizationId": "auth",
+      "requestId": "request-1",
+      "requestedForms": [
+        "PDF"
+      ],
+      "producedForms": [
+        "PDF"
+      ],
+      "itemIds": [
+        "prod-item"
+      ],
+      "manifestId": "manifest-1",
+      "sourceRefs": [
+        "source"
+      ],
+      "exceptionIds": [],
+      "completed": true
+    },
+    "context": {
+      "matterId": "matter-1",
+      "collectedItemIds": [
+        "item",
+        "other-item"
+      ],
+      "representationRefs": [
+        "repr"
+      ],
+      "transformationRefs": [],
+      "redactionIds": [],
+      "sourceRecordIds": [
+        "source",
+        "reason-record"
+      ],
+      "exceptionIds": [],
+      "requestIds": [
+        "request-1"
+      ],
+      "authorizations": [
+        {
+          "id": "auth",
+          "actorId": "producer",
+          "matterId": "matter-1",
+          "action": "PRODUCE",
+          "resourceIds": [
+            "production-1"
+          ],
+          "state": "AUTHORIZED"
+        }
+      ],
+      "items": [
+        {
+          "id": "prod-item",
+          "productionId": "production-1",
+          "collectedItemId": "item",
+          "representationRef": "repr",
+          "producedForm": "PDF",
+          "transformationRefs": [],
+          "redactionIds": [],
+          "batesStart": "TMO000001",
+          "batesEnd": "TMO000001",
+          "exceptionIds": []
+        }
+      ],
+      "manifests": [
+        {
+          "id": "manifest-1",
+          "productionId": "production-1",
+          "itemIds": [
+            "prod-item"
+          ],
+          "createdAt": "2026-12-24T10:00:00.000Z"
+        }
+      ]
+    },
+    "inventory": [
+      {
+        "sourceItemId": "item",
+        "decision": "INCLUDED",
+        "sourceRecordId": "source",
+        "reason": "synthetic included"
+      },
+      {
+        "sourceItemId": "other-item",
+        "decision": "EXCLUDED",
+        "sourceRecordId": "reason-record",
+        "reason": "synthetic excluded by reviewer"
+      }
+    ],
+    "artifacts": [
+      {
+        "productionItemId": "prod-item",
+        "representationRef": "repr",
+        "base64": "c3ludGhldGljIGNvcnJlY3Rpb24=",
+        "sha256": "288587cdfa13e9acfbb3b67cb7ba58a97f26397c1f073e367ff8a5726a99183c"
+      }
+    ]
+  }
+]

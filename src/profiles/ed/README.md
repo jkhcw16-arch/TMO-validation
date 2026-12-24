@@ -1,0 +1,12 @@
+# TMO ED profile 0.1.0-rc.2
+
+E-discovery lifecycle and structural review: preservation, collection, processing, review, privilege, redaction, analysis, request/response, production, disposition and provisional ED-to-LE mapping. Recovered source and tests from TMO-validation's pre-rollback backup. `edProfile.validate({core, domain: {matter, bindings}})` checks an evidence-linked stage-summary graph against the authoritative Core directly. The disposition is review-ready, hold, or rejected; it does not authorize a discovery action and does not establish truth, authenticity, admissibility or merits. ED-to-LE data remain candidate representations.
+
+The stage-summary aggregator consumes submitted stage outcomes; it is not a trusted orchestrator of the stage evaluators. Conflict, missing/unknown state, missing links and constrained authorizations cannot become a valid profile pass. Use actual explicit evidence reference identity; no inferred aliases. The recovered low-level resource types are exposed under `resourceTypes` to avoid collisions with distinct lifecycle evaluator types.
+
+## Production QA and authenticated revision replay
+The restored lifecycle modules are exposed alongside evaluateProductionQA, compareProductionRevisions and verifyProductionReviewHistory. The QA adapter checks supplied inventory, manifest, bytes/hash, Bates locators, forms, revision linkage and explicit uncertainty. Duplicate content is not independent corroboration. It does not establish corpus completeness, privilege, evidentiary admission or authority to transfer records. All QA fixtures are synthetic; every result is NOT_AUTHORIZED. The retained-history fixture contains only synthetic input, signed snapshots and test public keys. A real export importer and independent checkpoint infrastructure remain separate qualification gates.
+
+Package subpath: @jamiekinney/tmo-validation/profiles/ed. Root runtime stays version 1.0.0 with its private package flag. Tests use current Core rather than vendoring the prior compatibility snapshot. Historical source recovered from bc0ef3b42d2132116367cbbf0943c4419f84cbb2; current base 9d4d9868f71d88e760baad6390b6bc697bd7bf99 (CA integration merged). Original copyright and license notices remain unchanged.
+
+The replay verifier rejects the same Ed25519 key in both lineage and snapshot roles (a regression control signed both layers with one key). Distinct keys do not themselves prove independent custody or trusted source identity.

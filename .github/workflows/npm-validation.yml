@@ -302,6 +302,24 @@ jobs:
           console.log('Installed package signed snapshot audit verification passed');
           console.log('Installed package immutable snapshot verification passed');
           console.log('Installed package audit and anchor verification passed');
+
+          const ed = await import('@jamiekinney/tmo-validation/profiles/ed');
+          const edFS = await import('node:fs');
+          const edPath = await import('node:path');
+          const edCrypto = await import('node:crypto');
+          const edFixtures = edPath.join(process.env.GITHUB_WORKSPACE, 'test/ed/fixtures/retained-production');
+          const edRead = (n) => JSON.parse(edFS.readFileSync(edPath.join(edFixtures,n),'utf8'));
+          const edInputs = edRead('synthetic-inputs.json');
+          const edBundle = edRead('signed-audit-bundle.json');
+          const edTrust = edRead('retained-trust.json');
+          const edKeys = {chainId:edTrust.chainId,expectedHead:edTrust.expectedHead,lineageKey:edCrypto.createPublicKey(edTrust.lineagePublic),snapshotKey:edCrypto.createPublicKey(edTrust.snapshotPublic)};
+          assert.equal(ed.ED_PROFILE_VERSION,'0.1.0-rc.2');
+          assert.equal(edBundle.records.length,edTrust.length);
+          assert.equal(ed.verifyProductionReviewHistory(edBundle.records,edInputs,edKeys),true);
+          assert.equal(ed.verifyProductionReviewHistory(edBundle.records,edInputs,{...edKeys,snapshotKey:edKeys.lineageKey}),false);
+          assert.equal(ed.evaluateProductionQA(edInputs[0]).authorization,'NOT_AUTHORIZED');
+          assert.equal(ed.compareProductionRevisions(edInputs[0],edInputs[1]).revisions[0].change,'CONTENT_CHANGED');
+          console.log('Installed ED profile and independently retained synthetic signed revision replay verified.');
           EOF
           node smoke.mjs
           cat > contract.mts <<'EOF'
