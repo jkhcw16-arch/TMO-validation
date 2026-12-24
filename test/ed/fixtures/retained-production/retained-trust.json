@@ -1,0 +1,7 @@
+{
+  "chainId": "synthetic-ed-1",
+  "expectedHead": "66eebfa95da154b807fd96c71f477dc5a8b2bf64f80f27d8d6b1dea1954575a3",
+  "length": 2,
+  "lineagePublic": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAambhkzq3V1O8Cfkn/S/iFj1AKZ20XjGskd0iNHroMxc=\n-----END PUBLIC KEY-----\n",
+  "snapshotPublic": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA9/FLJhjtKOGLhKUl5dD5x01zuDwgB6G4EFsaV1pcdgQ=\n-----END PUBLIC KEY-----\n"
+}
