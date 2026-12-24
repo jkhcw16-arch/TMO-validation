@@ -40,6 +40,14 @@
       "types": "./dist-lib/index.d.ts",
       "import": "./dist-lib/index.js"
     },
+    "./core": {
+      "types": "./dist-lib/core/contract/index.d.ts",
+      "import": "./dist-lib/core/contract/index.js"
+    },
+    "./core/contract": {
+      "types": "./dist-lib/core/contract/index.d.ts",
+      "import": "./dist-lib/core/contract/index.js"
+    },
     "./profiles/ed": {
       "types": "./dist-lib/profiles/ed/index.d.ts",
       "import": "./dist-lib/profiles/ed/index.js"
