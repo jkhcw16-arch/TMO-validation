@@ -1,3 +1,4 @@
+import { types } from "node:util";
 import { Status } from "../../validation/result.js";
 import { canonicalize } from "../../validation/canonical.js";
 import { LEFailureCode, type LEGuardId, type LEGuardResult, type LEProofObligationId, type LEProofObligationResult } from "./le-profile.types.js";
@@ -16,14 +17,14 @@ const guards=Object.freeze(Object.keys(LE_PROOF_OBLIGATIONS) as LEGuardId[]);
 const failures=new Set<string>(Object.values(LEFailureCode));
 const own=(x:object,k:PropertyKey)=>Object.hasOwn(x,k);
 function plain(x:unknown):x is Record<string,unknown>{
-  if(!x||typeof x!=="object"||Array.isArray(x))return false;
+  if(!x||typeof x!=="object"||types.isProxy(x)||Array.isArray(x))return false;
   if(![Object.prototype,null].includes(Object.getPrototypeOf(x)))return false;
   return Reflect.ownKeys(x).every(k=>typeof k==="string"&&Object.getOwnPropertyDescriptor(x,k)?.enumerable===true&&
     own(Object.getOwnPropertyDescriptor(x,k)!,"value"));
 }
 function exact(x:Record<string,unknown>,keys:readonly string[]){return Object.keys(x).length===keys.length&&keys.every(k=>own(x,k));}
 function dense(x:unknown,max:number):x is unknown[]{
-  if(!Array.isArray(x)||x.length>max||Reflect.ownKeys(x).length!==x.length+1)return false;
+  if(!Array.isArray(x)||types.isProxy(x)||Object.getPrototypeOf(x)!==Array.prototype||x.length>max||Reflect.ownKeys(x).length!==x.length+1)return false;
   for(let i=0;i<x.length;i++){const d=Object.getOwnPropertyDescriptor(x,String(i));if(!d||!d.enumerable||!own(d,"value"))return false;}
   return true;
 }
@@ -54,6 +55,7 @@ function result(guard:LEGuardId,status:Status,obligations:LEProofObligationResul
   for(const r of obligations)Object.freeze(r);
   return frozen({guard,status,discharged:status===Status.VALID,obligations:frozen(obligations),failed:frozen(failed),indeterminate:frozen(indeterminate)});
 }
+/** Structural only: caller-supplied obligation rows are not evidence authentication. */
 export function dischargeLEGuard(guard:LEGuardId,results:readonly LEProofObligationResult[]):LEGuardProofResult {
   try{
     if(!isGuard(guard)||!dense(results,32))return result(guard,Status.INDETERMINATE,[],[],[]);
@@ -74,6 +76,7 @@ export function dischargeLEGuard(guard:LEGuardId,results:readonly LEProofObligat
 }
 export type LEProofPackage=Readonly<Partial<Record<LEGuardId,readonly LEProofObligationResult[]>>>;
 export interface LEProfileProofResult {readonly status:Status;readonly discharged:boolean;readonly guards:readonly LEGuardProofResult[];}
+/** Structural only. Use qualifyLEReview for the separate authenticated review policy. */
 export function dischargeLEProfile(pkg:LEProofPackage):LEProfileProofResult {
   try{
     if(!plain(pkg))return frozen({status:Status.INDETERMINATE,discharged:false,guards:frozen(guards.map(g=>dischargeLEGuard(g,[])))});

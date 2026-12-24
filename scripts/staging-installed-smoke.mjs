@@ -290,3 +290,32 @@ assert.equal(ed.verifyProductionReviewHistory(edBundle.records,[...edInputs].rev
 const altered=structuredClone(edInputs); altered[0].artifacts[0].base64=Buffer.from('changed').toString('base64');
 assert.equal(ed.verifyProductionReviewHistory(edBundle.records,altered,edKeys),false);
 console.log('Installed retained ED tamper, wrong key, truncation and revision order rejected.');
+
+// Verify the evidence-bound LE producer through the installed tarball, not a source import.
+const leBound = await import('@jamiekinney/tmo-validation/profiles/le');
+const lpk=generateKeyPairSync('ed25519'),lhk=generateKeyPairSync('ed25519'),lak=generateKeyPairSync('ed25519');
+const lsk=[generateKeyPairSync('ed25519'),generateKeyPairSync('ed25519')];
+const lbefore='2026-12-24T10:00:00.000Z',lcutoff='2026-12-24T12:00:00.000Z';
+const lreq={schema:'TMO_LE_REVIEW_REQUEST_V1',matterId:'synthetic-matter',propositionId:'prop',purposeId:'review',actorId:'reviewer',role:'reviewer',action:'review',scope:'matter',cutoff:lcutoff,factors:[{id:'fact',valueDigest:digest('present')}],output:'INFORMATION'};
+const lpol=signAudit({schema:'TMO_LE_REVIEW_POLICY_V1',matterId:lreq.matterId,propositionId:lreq.propositionId,purposeId:lreq.purposeId,actorId:lreq.actorId,role:lreq.role,action:lreq.action,scopes:[lreq.scope],validFrom:lbefore,validThrough:lcutoff,factors:[{id:'fact',classification:'PERMITTED',relevant:true}]},lpk.privateKey);
+const lreview=signAudit({schema:'TMO_LE_HUMAN_REVIEW_V1',matterId:lreq.matterId,cutoff:lcutoff,requestDigest:digest(lreq),available:true,reviewable:true},lhk.privateKey);
+const leBytes=Buffer.from(JSON.stringify({factorId:'fact',matterId:lreq.matterId,propositionId:lreq.propositionId,schema:'TMO_LE_OBSERVED_FACT_V1',value:'present'}));
+const leArtifact=edCrypto.createHash('sha256').update(leBytes).digest('hex');
+const lreceipts=lsk.map((k,i)=>({receipt:signAudit({schema:'TMO_LE_EVIDENCE_RECEIPT_V1',sourceId:'source-'+i,receiptId:'receipt-'+i,matterId:lreq.matterId,propositionId:lreq.propositionId,factorId:'fact',kind:'SUBSTANTIVE',artifactDigest:leArtifact,valueDigest:digest('present'),observedAt:lbefore,capturedAt:lbefore},k.privateKey),observedBytesBase64:leBytes.toString('base64')}));
+const lregistry={policyKey:lpk.publicKey,reviewKey:lhk.publicKey,auditKey:lak.publicKey,sources:lsk.map((k,i)=>({sourceId:'source-'+i,originId:'origin-'+i,key:k.publicKey}))};
+const lregistryDigest=leBound.computeLEReviewRegistryDigest(lregistry);
+const lcase=(evidence)=>{
+ const laudit=signAudit({schema:'TMO_LE_REVIEW_AUDIT_V1',matterId:lreq.matterId,cutoff:lcutoff,requestDigest:digest(lreq),policyDigest:digest(lpol),reviewDigest:digest(lreview),registryDigest:lregistryDigest,evidenceDigests:evidence.map(digest).sort()},lak.privateKey);
+ return {input:{request:lreq,policy:lpol,evidence,humanReview:lreview,audit:laudit},trust:{...lregistry,expectedPolicyDigest:digest(lpol),expectedReviewDigest:digest(lreview),expectedAuditDigest:digest(laudit),expectedRegistryDigest:lregistryDigest}};
+};
+const lpositive=lcase(lreceipts), lnegative=lcase(lreceipts.slice(0,1));
+const lresult=leBound.qualifyLEReview(lpositive.input,lpositive.trust);
+assert.equal(lresult.disposition,'REVIEW');assert.equal(lresult.authorization,'NOT_AUTHORIZED');
+assert.equal(lresult.support[0].origins.length,2);
+assert.equal(leBound.verifyLEBoundReview(JSON.parse(JSON.stringify(lresult)),lpositive.input,lpositive.trust),true);
+assert.equal(leBound.qualifyLEReview(lnegative.input,lnegative.trust).disposition,'HOLD');
+assert.equal(leBound.verifyLEBoundReview(lresult,lnegative.input,lnegative.trust),false);
+assert.equal(leBound.qualifyLEReview(lpositive.input,{...lpositive.trust,expectedAuditDigest:'0'.repeat(64)}).disposition,'HOLD');
+const ltamper=lcase([{...lreceipts[0],observedBytesBase64:Buffer.from('tampered').toString('base64')},lreceipts[1]]);
+assert.equal(leBound.qualifyLEReview(ltamper.input,ltamper.trust).disposition,'REJECT');
+console.log('Installed LE bound review: positive synthetic policy, independent-source HOLD, replay mismatch, stale audit and observed-byte tamper verified.');

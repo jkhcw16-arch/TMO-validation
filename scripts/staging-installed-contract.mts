@@ -55,3 +55,8 @@ const ca: typeof CA_PROFILE_VERSION = CA_PROFILE_VERSION;
 const ed: typeof ED_PROFILE_VERSION = ED_PROFILE_VERSION;
 const edEvaluator: (input: ProductionQAInput) => ReturnType<typeof evaluateProductionQA> = evaluateProductionQA;
 void [le, ca, ed, edEvaluator, caProfile, createLEAuditResolver];
+
+import { qualifyLEReview, verifyLEBoundReview, type LEBoundReview, type LEBoundReviewInput, type LEReviewTrust } from '@jamiekinney/tmo-validation/profiles/le';
+const leQualifier: (input: LEBoundReviewInput, trust: LEReviewTrust) => LEBoundReview = qualifyLEReview;
+const leReplay: (receipt: unknown, input: LEBoundReviewInput, trust: LEReviewTrust) => boolean = verifyLEBoundReview;
+void [leQualifier, leReplay];
