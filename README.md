@@ -79,3 +79,24 @@ Validation results do not establish legal compliance, factual accuracy, or autho
 ## License
 
 See [LICENSE](LICENSE).
+
+### Authoritative Core output contract
+
+The Core output/digest contract version is **1.0.0**, independently of the
+npm package's release-candidate version. Supported ESM and TypeScript imports:
+
+```ts
+import {
+  CORE_OUTPUT_CONTRACT, CORE_OUTPUT_VERSION,
+  CoreOutputStatus, asCoreEvaluationId, asCoreAuditRef,
+  attachCoreDigest, verifyCoreDigest, validateCoreBoundary,
+  type CoreOutputEnvelope, type UnsignedCoreEnvelope
+} from "@jamiekinney/tmo-validation/core";
+```
+
+The root package and `@jamiekinney/tmo-validation/core/contract` are aliases
+for the same authoritative contract exports. Existing CA and ED re-exports
+remain compatible; no copied schema or alternate implementation is introduced.
+Internal `dist-lib` paths are not a supported package interface. Digest and
+boundary verification establish structural integrity, not signature identity,
+factual truth or authorization. Package publication remains disabled.

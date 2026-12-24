@@ -322,6 +322,9 @@ jobs:
           console.log('Installed ED profile and independently retained synthetic signed revision replay verified.');
           EOF
           node smoke.mjs
+          cp "$GITHUB_WORKSPACE/scripts/core-package-smoke.mjs" .
+          cp "$GITHUB_WORKSPACE/scripts/core-package-contract.mts" .
+          node core-package-smoke.mjs
           cat > contract.mts <<'EOF'
           import {
             Status,
@@ -374,4 +377,4 @@ jobs:
           EOF
           mkdir -p node_modules/@types
           ln -s "$GITHUB_WORKSPACE/node_modules/@types/node" node_modules/@types/node
-          "$GITHUB_WORKSPACE/node_modules/.bin/tsc" --types node --noEmit --strict --target ES2022 --module NodeNext --moduleResolution NodeNext contract.mts
+          "$GITHUB_WORKSPACE/node_modules/.bin/tsc" --types node --noEmit --strict --target ES2022 --module NodeNext --moduleResolution NodeNext contract.mts core-package-contract.mts
