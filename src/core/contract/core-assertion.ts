@@ -2,7 +2,7 @@ import type {
   CoreAssertion,
   CoreAssertionKind,
   CoreConfidence
-} from "./core-output.types";
+} from "./core-output.types.js";
 
 const ASSERTION_KINDS: ReadonlySet<string> =
   new Set<CoreAssertionKind>([

@@ -72,6 +72,16 @@ jobs:
 
           import { generateKeyPairSync } from 'node:crypto';
 
+          import { CA_PROFILE_VERSION, caProfile, attachCoreDigest, CoreOutputStatus, asCoreEvaluationId, asCoreAuditRef, validateExigentReview, createLEAuditResolver } from '@jamiekinney/tmo-validation/profiles/ca';
+          import { LE_PROFILE_ID } from '@jamiekinney/tmo-validation/profiles/le';
+          assert.equal(CA_PROFILE_VERSION, '0.1.0-rc.3');
+          assert.equal(LE_PROFILE_ID, 'LE');
+          assert.equal(typeof validateExigentReview, 'function');
+          assert.equal(typeof createLEAuditResolver, 'function');
+          const caCore = attachCoreDigest({contract:'TMO_CORE_OUTPUT',contractVersion:'1.0.0',evaluationId:asCoreEvaluationId('smoke-ca'),auditRef:asCoreAuditRef('smoke-audit'),status:CoreOutputStatus.VALID,generatedAt:'2026-12-24T00:00:00.000Z',limitations:[],assertions:[]});
+          assert.equal(caProfile.validate({core:caCore,domain:{resources:[],bindings:[]}}).status, 'INDETERMINATE');
+          console.log('Installed CA profile and LE subpaths verified; missing qualification held.');
+
           assert.equal(validateTriangle(['a','b','c'],[['a','b'],['b','c'],['c','a']]).status, Status.VALID);
           assert.equal(validateClosure([0,0,0]).status, Status.VALID);
           assert.equal(validateCode({composite:2n,primes:[2],roles:[1],mapping:new Map([[0,2]])}).status, Status.VALID);

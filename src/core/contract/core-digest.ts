@@ -6,7 +6,7 @@ import {
   asCoreDigest,
   type CoreDigest,
   type CoreOutputEnvelope
-} from "./core-output.types";
+} from "./core-output.types.js";
 
 export const CORE_DIGEST_ALGORITHM = "SHA-256" as const;
 

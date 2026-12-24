@@ -1,5 +1,5 @@
-import type { CoreAssertion, CoreExplanationRef, CoreOutputEnvelope } from "../core/contract";
-import type { DomainProfileContext } from "./domain-profile.types";
+import type { CoreAssertion, CoreExplanationRef, CoreOutputEnvelope } from "../core/contract/index.js";
+import type { DomainProfileContext } from "./domain-profile.types.js";
 export interface CoreProjectionPolicy<P extends string>{readonly profile:P;permits(assertion:Readonly<CoreAssertion>):boolean}
 export function projectCoreOutput<P extends string>(envelope:Readonly<CoreOutputEnvelope>,policy:CoreProjectionPolicy<P>):Readonly<CoreOutputEnvelope>{
  const assertions=envelope.assertions.filter(a=>policy.permits(a));
