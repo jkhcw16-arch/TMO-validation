@@ -9,14 +9,15 @@
     "test:property": "vitest run test/property",
     "test:fuzz": "vitest run test/property --reporter=verbose",
     "test:ci": "vitest run --coverage",
-    "ci": "npm run typecheck && npm run test:ci",
+    "ci": "npm run typecheck && npm run test:ci && npm run test:ca:historical",
     "release:build": "./scripts/build-release.sh",
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && node scripts/copy-ca-legacy.mjs",
     "prepack": "npm run clean:package && npm run build",
     "clean:package": "rm -rf dist-lib",
     "publish:dry-run": "npm pack --dry-run",
     "provenance:dependencies": "npm audit signatures",
-    "provenance:published": "./scripts/verify-provenance.sh"
+    "provenance:published": "./scripts/verify-provenance.sh",
+    "test:ca:historical": "node test/ca/legacy/test/run-tests.mjs && node --test test/ca/legacy/test/property-tests.mjs && node test/ca/legacy/mutation/run-mutation-tests.mjs"
   },
   "devDependencies": {
     "@types/node": "26.6.6",
@@ -29,13 +30,27 @@
   "description": "TMO validation primitives and property-tested invariants",
   "license": "SEE LICENSE IN LICENSE",
   "files": [
-    "dist-lib"
+    "dist-lib",
+    "src/profiles/ca/LICENSE",
+    "src/profiles/ed/LICENSE"
   ],
   "types": "./dist-lib/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist-lib/index.d.ts",
       "import": "./dist-lib/index.js"
+    },
+    "./profiles/ed": {
+      "types": "./dist-lib/profiles/ed/index.d.ts",
+      "import": "./dist-lib/profiles/ed/index.js"
+    },
+    "./profiles/le": {
+      "types": "./dist-lib/profiles/le/index.d.ts",
+      "import": "./dist-lib/profiles/le/index.js"
+    },
+    "./profiles/ca": {
+      "types": "./dist-lib/profiles/ca/index.d.ts",
+      "import": "./dist-lib/profiles/ca/index.js"
     }
   }
 }

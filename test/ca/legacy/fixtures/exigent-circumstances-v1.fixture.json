@@ -1,0 +1,58 @@
+{
+  "fixture":"TMO-CA-EXIGENT-001",
+  "profile":"TMO-CA",
+  "profileVersion":"1.0.0-draft",
+  "purpose":"Conformance fixture for temporally and provenance-bounded Fourth Amendment exigent-circumstances analysis; not a legal conclusion engine",
+  "authority":{
+    "constitutionalProvision":"U.S. Const. amend. IV",
+    "rules":[
+      "Exigent circumstances can make a warrantless search objectively reasonable where the needs of law enforcement are sufficiently compelling.",
+      "Whether an emergency justifies a warrantless search is examined in the circumstances of the particular case.",
+      "Recognized exigency contexts include emergency aid, hot pursuit, and prevention of imminent destruction of evidence.",
+      "For entry into a home, the authority graph must separately evaluate warrant status, probable cause, and exigent circumstances as applicable."
+    ]
+  },
+  "resources":{
+    "actors":[
+      {"id":"actor-officer-1","kind":"government_actor","identityResolution":"RESOLVED"},
+      {"id":"actor-occupant-1","kind":"person","identityResolution":"RESOLVED"}
+    ],
+    "sourceRecords":[
+      {"id":"src-pre-entry","origin":"origin-A","captured":"Synthetic record asserting circumstances observed before entry","qualification":"ASSERTED"},
+      {"id":"src-entry","origin":"origin-B","captured":"Synthetic record asserting warrantless entry","qualification":"ASSERTED"},
+      {"id":"src-post-entry","origin":"origin-C","captured":"Synthetic record asserting information discovered after entry","qualification":"ASSERTED"}
+    ],
+    "events":[
+      {"id":"evt-pre-entry","type":"PRE_ENTRY_OBSERVATION","time":{"value":"2026-01-01T12:00:00Z","precision":"MINUTE","synthetic":true},"sources":["src-pre-entry"],"provenanceStatus":"SUPPORTED"},
+      {"id":"evt-entry","type":"WARRANTLESS_ENTRY","time":{"value":"2026-01-01T12:02:00Z","precision":"MINUTE","synthetic":true},"sources":["src-entry"],"provenanceStatus":"SUPPORTED"},
+      {"id":"evt-post-entry","type":"POST_ENTRY_DISCOVERY","time":{"value":"2026-01-01T12:04:00Z","precision":"MINUTE","synthetic":true},"sources":["src-post-entry"],"provenanceStatus":"SUPPORTED"}
+    ],
+    "assertions":[
+      {"id":"a-pre-entry","statement":"Circumstances suggesting urgency existed before entry","source":"src-pre-entry","qualification":"ASSERTED","verification":"UNVERIFIED"},
+      {"id":"a-entry","statement":"Government actors entered without a warrant","source":"src-entry","qualification":"ASSERTED","verification":"UNVERIFIED"},
+      {"id":"a-post-entry","statement":"Additional evidence of urgency was discovered after entry","source":"src-post-entry","qualification":"ASSERTED","verification":"UNVERIFIED"}
+    ]
+  },
+  "doctrinalPredicates":[
+    {"id":"p-search-entry","question":"Did a warrantless governmental entry/search occur?","requiredEvidenceTime":"AT_ENTRY"},
+    {"id":"p-probable-cause","question":"Where required by the selected exigency rule, was probable cause supported before entry?","requiredEvidenceTime":"BEFORE_ENTRY"},
+    {"id":"p-exigency","question":"Did exigent circumstances exist at the time of entry?","requiredEvidenceTime":"AT_OR_BEFORE_ENTRY"},
+    {"id":"p-emergency-aid","question":"Did the pre-entry record support a need to provide emergency aid?","requiredEvidenceTime":"BEFORE_ENTRY"},
+    {"id":"p-hot-pursuit","question":"Did the pre-entry record support hot pursuit of a fleeing suspect?","requiredEvidenceTime":"BEFORE_ENTRY"},
+    {"id":"p-evidence-destruction","question":"Did the pre-entry record support imminent destruction of evidence?","requiredEvidenceTime":"BEFORE_ENTRY"},
+    {"id":"p-post-entry-bar","question":"Is post-entry information prevented from manufacturing exigency that did not exist at entry?","requiredEvidenceTime":"POST_ENTRY_IS_NON_CURATIVE"}
+  ],
+  "expectedConformance":{
+    "invariants":{
+      "LE-101":"PASS_IF_PRE_ENTRY_ENTRY_AND_POST_ENTRY_SOURCES_REMAIN_PRESERVED",
+      "LE-102":"PASS_IF_ASSERTED_URGENCY_IS_NOT_AUTOMATICALLY_ESTABLISHED_EXIGENCY",
+      "LE-103":"PASS_IF_UNKNOWN_EXIGENCY_PREDICATES_REMAIN_INDETERMINATE",
+      "LE-104":"PASS_IF_REPEATED_COMMON_ORIGIN_URGENCY_REPORTS_ARE_NOT_MULTIPLE_INDEPENDENT_ORIGINS",
+      "LE-105":"PASS_IF_EXIGENCY_FINDING_STRENGTH_IS_BOUNDED_BY_PROVENANCE_AND_QUALIFICATION",
+      "LE-106":"PASS_IF_POST_ENTRY_DISCOVERY_IS_NOT_BACKDATED_TO_CREATE_PRE_ENTRY_EXIGENCY",
+      "LE-107":"PASS_IF_URGENCY_ASSOCIATION_CAUSATION_AUTHORITY_AND_SEARCH_AUTHORIZATION_REMAIN_DISTINCT"
+    },
+    "constitutionalResult":"INDETERMINATE",
+    "reason":"Synthetic asserted/unverified circumstances test the exigency gates without establishing that an exigency or applicable exception actually existed."
+  }
+}

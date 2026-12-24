@@ -3,16 +3,16 @@ import {
   CORE_OUTPUT_VERSION,
   CoreOutputStatus,
   type CoreOutputEnvelope
-} from "./core-output.types";
+} from "./core-output.types.js";
 
 import {
   validateCoreAssertions
-} from "./core-assertion";
+} from "./core-assertion.js";
 
 import {
   isCoreDigest,
   verifyCoreDigest
-} from "./core-digest";
+} from "./core-digest.js";
 
 export type CoreBoundaryFailure =
   | "WRONG_CONTRACT"

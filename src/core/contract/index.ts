@@ -1,3 +1,3 @@
-export * from "./core-output.types";
-export * from "./core-boundary";
-export * from "./core-digest";
+export * from "./core-output.types.js";
+export * from "./core-boundary.js";
+export * from "./core-digest.js";

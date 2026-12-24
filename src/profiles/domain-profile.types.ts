@@ -1,5 +1,5 @@
-import type { FailureCode } from "../validation/result";
-import type { CoreAuditRef, CoreEvaluationId, CoreOutputEnvelope } from "../core/contract";
+import type { FailureCode } from "../validation/result.js";
+import type { CoreAuditRef, CoreEvaluationId, CoreOutputEnvelope } from "../core/contract/index.js";
 export type DomainStatus="VALID"|"INVALID"|"INDETERMINATE";
 export type DomainGuardResult<G extends string,F extends string>=
  | {readonly guard:G;readonly status:"VALID"}

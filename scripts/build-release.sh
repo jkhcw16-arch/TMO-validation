@@ -1,3 +1,4 @@
 #!/usr/bin/env bash
 set -euo pipefail
-python3 scripts/build-staging-release.py HEAD "${2:-dist}"
+# Build source-only staging archives. Full runtime qualification is separate.
+python3 scripts/build-staging-release.py "${1:-HEAD}" "${2:-dist}"
