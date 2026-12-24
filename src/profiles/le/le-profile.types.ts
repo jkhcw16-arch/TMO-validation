@@ -1,4 +1,4 @@
-import { type FailureCode, Status, type ValidationResult } from "../../validation/result";
+import { type FailureCode, Status, type ValidationResult } from "../../validation/result.js";
 
 export const LE_PROFILE_ID = "LE" as const;
 export const LE_PROFILE_VERSION = "1.0.0" as const;

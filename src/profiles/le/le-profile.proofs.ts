@@ -1,37 +1,121 @@
-import { Status } from "../../validation/result";
-import { LEFailureCode, type LEGuardId, type LEGuardResult, type LEProofObligationId, type LEProofObligationResult } from "./le-profile.types";
+import { Status } from "../../validation/result.js";
+import { canonicalize } from "../../validation/canonical.js";
+import { LEFailureCode, type LEGuardId, type LEGuardResult, type LEProofObligationId, type LEProofObligationResult } from "./le-profile.types.js";
 
-export const LE_PROOF_OBLIGATIONS = {
+const definitions = {
   G_purpose:["purposeExists","purposeIdentified","purposeAuthorized"],
   G_authority:["actorIdentified","roleEstablished","actionIdentified","scopeEstablished","authorityCurrent"],
   G_evidence:["evidencePresent","evidenceValid","contextMatched"], G_relevance:["evidenceRelevant"],
   G_fairness:["classificationPresent","classificationUnique","classificationPermitted"], G_output:["outputPermitted"],
   G_human:["outputReviewable","reviewAvailable"], G_audit:["auditValid"]
 } as const satisfies Record<LEGuardId,readonly LEProofObligationId[]>;
-export const LE_OBLIGATION_GUARD = Object.fromEntries(Object.entries(LE_PROOF_OBLIGATIONS).flatMap(([g,ids])=>ids.map(id=>[id,g]))) as Record<LEProofObligationId,LEGuardId>;
+for(const ids of Object.values(definitions)) Object.freeze(ids);
+export const LE_PROOF_OBLIGATIONS=Object.freeze(definitions);
+export const LE_OBLIGATION_GUARD=Object.freeze(Object.fromEntries(Object.entries(LE_PROOF_OBLIGATIONS).flatMap(([g,ids])=>ids.map(id=>[id,g]))) as Record<LEProofObligationId,LEGuardId>);
+const guards=Object.freeze(Object.keys(LE_PROOF_OBLIGATIONS) as LEGuardId[]);
+const failures=new Set<string>(Object.values(LEFailureCode));
+const own=(x:object,k:PropertyKey)=>Object.hasOwn(x,k);
+function plain(x:unknown):x is Record<string,unknown>{
+  if(!x||typeof x!=="object"||Array.isArray(x))return false;
+  if(![Object.prototype,null].includes(Object.getPrototypeOf(x)))return false;
+  return Reflect.ownKeys(x).every(k=>typeof k==="string"&&Object.getOwnPropertyDescriptor(x,k)?.enumerable===true&&
+    own(Object.getOwnPropertyDescriptor(x,k)!,"value"));
+}
+function exact(x:Record<string,unknown>,keys:readonly string[]){return Object.keys(x).length===keys.length&&keys.every(k=>own(x,k));}
+function dense(x:unknown,max:number):x is unknown[]{
+  if(!Array.isArray(x)||x.length>max||Reflect.ownKeys(x).length!==x.length+1)return false;
+  for(let i=0;i<x.length;i++){const d=Object.getOwnPropertyDescriptor(x,String(i));if(!d||!d.enumerable||!own(d,"value"))return false;}
+  return true;
+}
+const isGuard=(x:unknown):x is LEGuardId=>typeof x==="string"&&own(LE_PROOF_OBLIGATIONS,x);
+const isFailure=(x:unknown):x is LEFailureCode=>typeof x==="string"&&failures.has(x);
+function proofRow(x:unknown):LEProofObligationResult|undefined{
+  if(!plain(x)||typeof x.obligation!=="string"||!own(LE_OBLIGATION_GUARD,x.obligation))return undefined;
+  const obligation=x.obligation as LEProofObligationId;
+  if(x.status===Status.VALID&&exact(x,["obligation","status"]))return {obligation,status:Status.VALID};
+  if((x.status===Status.INVALID||x.status===Status.INDETERMINATE)&&exact(x,["obligation","status","failure"])&&isFailure(x.failure))
+    return {obligation,status:x.status,failure:x.failure};
+  return undefined;
+}
+function runtimeRow(x:unknown):LEGuardResult|undefined{
+  if(!plain(x)||!isGuard(x.guard))return undefined;
+  if(x.status===Status.VALID&&exact(x,["guard","status"]))return {guard:x.guard,status:Status.VALID};
+  if((x.status===Status.INVALID||x.status===Status.INDETERMINATE)&&isFailure(x.failure)&&
+    (exact(x,["guard","status","failure"])||(exact(x,["guard","status","failure","details"])&&typeof x.details==="string")))
+    return {guard:x.guard,status:x.status,failure:x.failure,...(typeof x.details==="string"?{details:x.details}:{})};
+  return undefined;
+}
 export const proofValid=(obligation:LEProofObligationId):LEProofObligationResult=>({obligation,status:Status.VALID});
 export const proofInvalid=(obligation:LEProofObligationId,failure:LEFailureCode):LEProofObligationResult=>({obligation,status:Status.INVALID,failure});
 export const proofIndeterminate=(obligation:LEProofObligationId,failure:LEFailureCode):LEProofObligationResult=>({obligation,status:Status.INDETERMINATE,failure});
 export interface LEGuardProofResult {readonly guard:LEGuardId;readonly status:Status;readonly discharged:boolean;readonly obligations:readonly LEProofObligationResult[];readonly failed:readonly LEProofObligationResult[];readonly indeterminate:readonly LEProofObligationResult[];}
+const frozen=<T extends object>(x:T):Readonly<T>=>Object.freeze(x);
+function result(guard:LEGuardId,status:Status,obligations:LEProofObligationResult[],failed:LEProofObligationResult[],indeterminate:LEProofObligationResult[]):LEGuardProofResult{
+  for(const r of obligations)Object.freeze(r);
+  return frozen({guard,status,discharged:status===Status.VALID,obligations:frozen(obligations),failed:frozen(failed),indeterminate:frozen(indeterminate)});
+}
 export function dischargeLEGuard(guard:LEGuardId,results:readonly LEProofObligationResult[]):LEGuardProofResult {
-  const required=LE_PROOF_OBLIGATIONS[guard]; const counts=new Map<LEProofObligationId,number>();
-  for(const r of results) counts.set(r.obligation,(counts.get(r.obligation)??0)+1);
-  const structurallyValid=results.every(r=>LE_OBLIGATION_GUARD[r.obligation]===guard)&&required.every(id=>counts.get(id)===1)&&results.length===required.length;
-  if(!structurallyValid) return {guard,status:Status.INDETERMINATE,discharged:false,obligations:results,failed:[],indeterminate:results};
-  const failed=results.filter(r=>r.status===Status.INVALID); if(failed.length) return {guard,status:Status.INVALID,discharged:false,obligations:results,failed,indeterminate:[]};
-  const unresolved=results.filter(r=>r.status===Status.INDETERMINATE); if(unresolved.length) return {guard,status:Status.INDETERMINATE,discharged:false,obligations:results,failed:[],indeterminate:unresolved};
-  return {guard,status:Status.VALID,discharged:true,obligations:results,failed:[],indeterminate:[]};
+  try{
+    if(!isGuard(guard)||!dense(results,32))return result(guard,Status.INDETERMINATE,[],[],[]);
+    const required=LE_PROOF_OBLIGATIONS[guard], rows:LEProofObligationResult[]=[], counts=new Map<LEProofObligationId,number>();
+    let malformed=false;
+    for(const raw of results){
+      const r=proofRow(raw);
+      if(!r||LE_OBLIGATION_GUARD[r.obligation]!==guard){malformed=true;continue;}
+      rows.push(r);counts.set(r.obligation,(counts.get(r.obligation)??0)+1);
+    }
+    const complete=!malformed&&rows.length===required.length&&required.every(id=>counts.get(id)===1);
+    const failed=rows.filter(r=>r.status===Status.INVALID);
+    if(failed.length)return result(guard,Status.INVALID,rows,failed,[]);
+    if(!complete)return result(guard,Status.INDETERMINATE,rows,[],rows);
+    const unresolved=rows.filter(r=>r.status===Status.INDETERMINATE);
+    return result(guard,unresolved.length?Status.INDETERMINATE:Status.VALID,rows,[],unresolved);
+  }catch{return result(guard,Status.INDETERMINATE,[],[],[]);}
 }
 export type LEProofPackage=Readonly<Partial<Record<LEGuardId,readonly LEProofObligationResult[]>>>;
 export interface LEProfileProofResult {readonly status:Status;readonly discharged:boolean;readonly guards:readonly LEGuardProofResult[];}
 export function dischargeLEProfile(pkg:LEProofPackage):LEProfileProofResult {
-  const ids=Object.keys(LE_PROOF_OBLIGATIONS) as LEGuardId[]; const guards=ids.map(g=>dischargeLEGuard(g,pkg[g]??[]));
-  if(guards.some(g=>g.status===Status.INVALID)) return {status:Status.INVALID,discharged:false,guards};
-  if(guards.some(g=>g.status===Status.INDETERMINATE)) return {status:Status.INDETERMINATE,discharged:false,guards};
-  return {status:Status.VALID,discharged:true,guards};
+  try{
+    if(!plain(pkg))return frozen({status:Status.INDETERMINATE,discharged:false,guards:frozen(guards.map(g=>dischargeLEGuard(g,[])))});
+    const badKeys=Object.keys(pkg).some(k=>!isGuard(k));
+    const rows=guards.map(g=>dischargeLEGuard(g,(own(pkg,g)?pkg[g]:[]) as readonly LEProofObligationResult[]));
+    const status=rows.some(g=>g.status===Status.INVALID)?Status.INVALID:
+      badKeys||rows.some(g=>g.status===Status.INDETERMINATE)?Status.INDETERMINATE:Status.VALID;
+    return frozen({status,discharged:status===Status.VALID,guards:frozen(rows)});
+  }catch{return frozen({status:Status.INDETERMINATE,discharged:false,guards:frozen(guards.map(g=>dischargeLEGuard(g,[])))});}
 }
+/** Bijective, well-formed runtime/proof coverage plus recomputation of the supplied proof.
+ * Agreement is not factual verification or action authorization. */
 export function validateGuardProofConsistency(runtime:readonly LEGuardResult[],proof:LEProfileProofResult){
-  const pm=new Map(proof.guards.map(g=>[g.guard,g] as const)); const mismatches=[] as {guard:LEGuardId;guardStatus:Status;proofStatus:Status}[];
-  for(const g of runtime){const p=pm.get(g.guard); if(!p||p.status!==g.status)mismatches.push({guard:g.guard,guardStatus:g.status,proofStatus:p?.status??Status.INDETERMINATE});}
-  return {consistent:mismatches.length===0,mismatches} as const;
+  const mismatches:{guard:LEGuardId;guardStatus:Status;proofStatus:Status}[]=[],issues:string[]=[];
+  try {
+    if(!dense(runtime,guards.length)||!plain(proof)||!exact(proof,["status","discharged","guards"])||!dense(proof.guards,guards.length))
+      return {consistent:false,mismatches,issues:["MALFORMED_OR_INCOMPLETE_PROFILE"]} as const;
+    const rm=new Map<LEGuardId,LEGuardResult>(),pm=new Map<LEGuardId,LEGuardProofResult>();
+    for(const v of runtime){const g=runtimeRow(v);if(!g||rm.has(g.guard)){issues.push("MALFORMED_OR_DUPLICATE_RUNTIME_GUARD");continue;}rm.set(g.guard,g);}
+    for(const v of proof.guards){
+      if(!plain(v)||!exact(v,["guard","status","discharged","obligations","failed","indeterminate"])||!isGuard(v.guard)||pm.has(v.guard)||
+        !dense(v.obligations,32)||!dense(v.failed,32)||!dense(v.indeterminate,32)||[...v.obligations,...v.failed,...v.indeterminate].some(r=>!proofRow(r))){
+        issues.push("MALFORMED_OR_DUPLICATE_PROOF_GUARD");continue;
+      }
+      const raw=v as unknown as LEGuardProofResult, recomputed=dischargeLEGuard(raw.guard,raw.obligations);
+      if(canonicalize(raw)!==canonicalize(recomputed))issues.push("PROOF_GUARD_SUMMARY_MISMATCH");
+      pm.set(raw.guard,recomputed);
+    }
+    if(rm.size!==guards.length||pm.size!==guards.length)issues.push("INCOMPLETE_GUARD_COVERAGE");
+    if(pm.size===guards.length){
+      const computed=dischargeLEProfile(Object.fromEntries(guards.map(g=>[g,pm.get(g)!.obligations])));
+      if(proof.status!==computed.status||proof.discharged!==computed.discharged)issues.push("PROOF_PROFILE_SUMMARY_MISMATCH");
+    }
+    for(const guard of guards){
+      const r=rm.get(guard),p=pm.get(guard);
+      if(!r||!p)continue;
+      if(r.status!==p.status)mismatches.push({guard,guardStatus:r.status,proofStatus:p.status});
+      else if(r.status!==Status.VALID){
+        const relevant=r.status===Status.INVALID?p.failed:p.indeterminate;
+        if(!relevant.some(x=>x.status===r.status&&x.failure===r.failure))issues.push("RUNTIME_FAILURE_NOT_BOUND_TO_PROOF");
+      }
+    }
+    return {consistent:mismatches.length===0&&issues.length===0,mismatches,issues} as const;
+  }catch{return {consistent:false,mismatches,issues:[...issues,"MALFORMED_PROFILE"]} as const;}
 }

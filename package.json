@@ -36,6 +36,10 @@
     ".": {
       "types": "./dist-lib/index.d.ts",
       "import": "./dist-lib/index.js"
+    },
+    "./profiles/le": {
+      "types": "./dist-lib/profiles/le/index.d.ts",
+      "import": "./dist-lib/profiles/le/index.js"
     }
   },
   "publishConfig": {
