@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {carryEpistemicObligations as carry} from '../../dist-lib/index.js';
+const a=carry([],'scope',1,['MODEL','EVIDENCE']);
+assert.equal(a.length,2);
+assert.deepEqual(carry(a,'scope',2,[]),a);
+const b=carry(a,'scope',3,['MODEL','MODEL','POLICY']);
+assert.equal(b.length,3);
+assert.equal(b.find(x=>x.requirement==='MODEL').openedAt,1);
+assert.equal(b.find(x=>x.requirement==='MODEL').lastObservedAt,3);
+assert.throws(()=>carry(b,'scope',2,[]));
+assert.throws(()=>carry(b,'other',4,[]));
+assert.throws(()=>carry([...a,a[0]],'scope',4,[]));
+assert.throws(()=>carry([{...a[0],id:'forged'}],'scope',4,[]));
+console.log(JSON.stringify({benchmark:'epistemic-obligations',passed:true}));
