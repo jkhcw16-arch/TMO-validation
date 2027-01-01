@@ -26,3 +26,5 @@ export * from "./epistemic-correlation.js";
 export * from "./epistemic-decision.js";
 
 export * from "./epistemic-obligations.js";
+
+export * from "./epistemic-obligation-replay.js";
