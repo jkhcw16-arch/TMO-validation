@@ -30,3 +30,18 @@ export function deriveEpistemicScores(records: readonly unknown[], key: KeyObjec
   const entries = [...scores.entries()].sort(([a],[b])=>a<b?-1:a>b?1:0);
   return { status: conflict || !entries.length ? "INDETERMINATE" as const : "DERIVED" as const, count: entries.length, sum: entries.reduce((s,[,v])=>s+v,0), populationDigest: conflict ? null : digest({context,entries}) };
 }
+
+export function evaluateAttestedEpistemicModel(records: readonly unknown[], evidenceKey: KeyObject, modelKey: KeyObject, context: EpistemicContext, attestation: unknown, threshold = .95) {
+  const derived = deriveEpistemicScores(records,evidenceKey,context);
+  const corroboration = evaluateEpistemicCorroboration(records,evidenceKey,context);
+  const a = authenticateAuditPayload(attestation,modelKey);
+  const p = a?.payload as Record<string,unknown> | undefined;
+  const bound = derived.status === "DERIVED" && p?.kind === "gaussian-equicorrelation-v1" && p.populationDigest === derived.populationDigest && p.contextDigest === digest(context) && typeof p.issuedAt === "number" && Number.isFinite(p.issuedAt) && p.issuedAt <= context.at;
+  const bounds = bound ? p?.bounds as CorrelationBounds | undefined : undefined;
+  const confidence = boundedGaussianSupport(derived.sum,derived.count,bounds,threshold);
+  const unresolved: string[] = [];
+  if (!bound) unresolved.push("AUTHENTICATED_MODEL_BINDING");
+  if (corroboration.status !== "SUPPORTED" || corroboration.origins !== derived.count) unresolved.push("AUTHENTICATED_CORROBORATION");
+  if (confidence.status !== "SUPPORTED") unresolved.push("BOUNDED_MODEL_SUPPORT");
+  return {status: unresolved.length ? "INDETERMINATE" as const : "SUPPORTED" as const, derived, corroboration, confidence, unresolved};
+}
