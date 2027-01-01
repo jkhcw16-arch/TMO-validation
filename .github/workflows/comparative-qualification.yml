@@ -96,3 +96,6 @@ jobs:
 
       - name: Epistemic resource conservation regression
         run: node benchmarks/comparative/epistemic-resources.mjs
+
+      - name: Temporal resource deprivation regression
+        run: node benchmarks/comparative/epistemic-resource-time.mjs
