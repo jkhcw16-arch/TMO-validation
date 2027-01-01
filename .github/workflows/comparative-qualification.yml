@@ -72,3 +72,6 @@ jobs:
 
       - name: Native epistemic corroboration regression
         run: node benchmarks/comparative/native-epistemic.mjs
+
+      - name: Native bounded correlation regression
+        run: node benchmarks/comparative/native-correlation.mjs
