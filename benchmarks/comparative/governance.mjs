@@ -12,3 +12,16 @@ const mismatches=cases.flatMap((c,i)=>outcomes[i]===c.expected?[]:[{i,expected:c
 console.log(JSON.stringify({engine:'TMO-ED',cases:cases.length,correct:cases.length-mismatches.length,ms,mismatches:mismatches.slice(0,10)}));
 if(mismatches.length)process.exitCode=1;
 writeFileSync(process.argv[2],JSON.stringify(cases));
+
+ // Diagnostic probes: proposed safety invariants, not established contract requirements.
+const req={actorRef:'actor',action:'REVIEW',matterId:'m',resourceId:null,dataSourceId:null,custodianId:null,at:day(10)};
+const late={...base,issuedAt:day(15)};
+const deny={...base,id:'deny',status:'NOT_AUTHORIZED'};
+const probes=[
+ ['retroactive-issuance',[late]],
+ ['grant-before-denial',[base,deny]],
+ ['denial-before-grant',[deny,base]],
+ ['missing-basis',[{...base,bases:[]}]],
+ ['duplicate-basis',[{...base,bases:[base.bases[0],base.bases[0]]}]]
+];
+for(const [name,records] of probes)console.log(JSON.stringify({probe:name,decision:evaluateEDAuthorization(req,records,resources)}));
