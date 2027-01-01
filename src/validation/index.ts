@@ -36,3 +36,5 @@ export * from "./epistemic-lifecycle.js";
 export * from "./epistemic-resources.js";
 
 export * from "./epistemic-resource-time.js";
+
+export * from "./epistemic-resource-replay.js";
