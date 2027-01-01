@@ -20,3 +20,5 @@ export * from "./audit-runtime.js";
 export * from "./audit-runtime-writer.js";
 
 export * from "./epistemic-authorization.js";
+
+export * from "./epistemic-correlation.js";
