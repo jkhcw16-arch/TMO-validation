@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {generateKeyPairSync} from 'node:crypto';
+import {signAudit,deriveEpistemicScores as derive,evaluateEpistemicDecision as evaluate} from '../../dist-lib/index.js';
+const k=generateKeyPairSync('ed25519'),c={matter:'m',claim:'c',at:10,minimumOrigins:2};
+const s=(origin,score,extra={})=>signAudit({origin,score,matter:'m',claim:'c',availableAt:9,support:true,...extra},k.privateKey);
+const a=s('a',2),b=s('b',3);
+const base=derive([a,b],k.publicKey,c);
+assert.equal(base.status,'DERIVED');assert.equal(base.sum,5);assert.equal(base.count,2);
+assert.deepEqual(derive([b,a,a],k.publicKey,c),base);
+assert.deepEqual(derive([a,b,s('x',10,{availableAt:11})],k.publicKey,c),base);
+assert.equal(derive([a,b,s('a',9)],k.publicKey,c).status,'INDETERMINATE');
+assert.equal(derive([a,b,s('x',11)],k.publicKey,c).status,'INDETERMINATE');
+assert.equal(derive([a,b,s('x',2,{support:false})],k.publicKey,c).status,'INDETERMINATE');
+assert.equal(evaluate([a,b],k.publicKey,c,{sum:100,count:2,bounds:{lower:0,upper:1}}).status,'INDETERMINATE');
+console.log(JSON.stringify({benchmark:'native-decision',passed:true}));
