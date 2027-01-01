@@ -81,3 +81,6 @@ jobs:
 
       - name: Policy-bound epistemic adversarial regression
         run: node benchmarks/comparative/policy-epistemic.mjs
+
+      - name: Epistemic obligation conservation regression
+        run: node benchmarks/comparative/epistemic-obligations.mjs
