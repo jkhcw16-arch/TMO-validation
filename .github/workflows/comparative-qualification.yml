@@ -99,3 +99,6 @@ jobs:
 
       - name: Temporal resource deprivation regression
         run: node benchmarks/comparative/epistemic-resource-time.mjs
+
+      - name: Authenticated resource lifecycle replay regression
+        run: node benchmarks/comparative/epistemic-resource-replay.mjs
