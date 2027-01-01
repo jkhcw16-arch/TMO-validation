@@ -78,3 +78,6 @@ jobs:
 
       - name: Native authenticated score reconstruction
         run: node benchmarks/comparative/native-decision.mjs
+
+      - name: Policy-bound epistemic adversarial regression
+        run: node benchmarks/comparative/policy-epistemic.mjs
