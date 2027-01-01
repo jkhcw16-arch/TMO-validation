@@ -63,3 +63,6 @@ jobs:
 
       - name: Matched synthetic evidence independence evaluation
         run: node benchmarks/comparative/independence.mjs
+
+      - name: Matched authenticated evidence independence evaluation
+        run: node benchmarks/comparative/authenticated-independence.mjs
