@@ -84,3 +84,6 @@ jobs:
 
       - name: Epistemic obligation conservation regression
         run: node benchmarks/comparative/epistemic-obligations.mjs
+
+      - name: Authenticated obligation replay regression
+        run: node benchmarks/comparative/obligation-replay.mjs
