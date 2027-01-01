@@ -1,0 +1,39 @@
+name: Comparative qualification
+on:
+  push:
+    branches: [qualification/comparative-evaluation-v1]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualify:
+    if: github.repository == 'jkhcw16-arch/TMO-validation' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.24.0'
+      - run: npm ci
+      - run: npm audit signatures
+      - run: npm run build
+      - run: npm run ci
+      - run: npm run test:property
+      - name: Matched signed-chain benchmark
+        run: node benchmarks/comparative/audit.mjs
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.4'
+          cache: false
+      - name: Install pinned OPA baseline
+        run: |
+          go install github.com/open-policy-agent/opa@v1.4.2
+          "$(go env GOPATH)/bin/opa" version
+      - name: Install pinned SHACL baseline
+        run: |
+          python3 -m venv "$RUNNER_TEMP/shacl"
+          "$RUNNER_TEMP/shacl/bin/pip" install pyshacl==0.30.1
+          "$RUNNER_TEMP/shacl/bin/pyshacl" --version
