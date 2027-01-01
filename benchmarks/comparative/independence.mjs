@@ -1,0 +1,5 @@
+import {performance} from 'node:perf_hooks';
+const N=100000;
+const cases=Array.from({length:N},(_,i)=>{const n=1+i%5, copies=1+Math.floor(i/5)%8, future=Math.floor(i/40)%2===1;const rows=[];for(let j=0;j<n;j++)for(let k=0;k<copies;k++)rows.push({id:j+':'+k,origin:'origin-'+j,availableAt:future&&j===n-1?11:9});return {rows,expected:n-Number(future)>=3};});
+const methods={raw:r=>r.length>=3,uniqueReference:r=>new Set(r.map(x=>x.id)).size>=3,originGrouped:r=>new Set(r.map(x=>x.origin)).size>=3,temporalOriginGrouped:r=>new Set(r.filter(x=>x.availableAt<=10).map(x=>x.origin)).size>=3};
+for(const [name,fn] of Object.entries(methods)){let correct=0,fp=0,fnCount=0;const start=performance.now();for(const c of cases){const p=fn(c.rows);correct+=Number(p===c.expected);fp+=Number(p&&!c.expected);fnCount+=Number(!p&&c.expected);}console.log(JSON.stringify({benchmark:'synthetic-independence',name,cases:N,correct,fp,fn:fnCount,ms:performance.now()-start}));if(name==='temporalOriginGrouped'&&correct!==N)process.exitCode=1;}
