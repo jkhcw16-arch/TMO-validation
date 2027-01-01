@@ -75,3 +75,6 @@ jobs:
 
       - name: Native bounded correlation regression
         run: node benchmarks/comparative/native-correlation.mjs
+
+      - name: Native authenticated score reconstruction
+        run: node benchmarks/comparative/native-decision.mjs
