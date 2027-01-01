@@ -43,3 +43,20 @@ jobs:
           time "$(go env GOPATH)/bin/opa" eval -f json -d benchmarks/comparative/threshold.rego -i "$RUNNER_TEMP/cases.json" 'data.comparative.outcomes' > "$RUNNER_TEMP/opa.json"
           python3 -c 'import json,sys; c=json.load(open(sys.argv[1])); o=json.load(open(sys.argv[2]))["result"][0]["expressions"][0]["value"]; assert o==[x["expected"] for x in c]; print("OPA correct:",len(o))' "$RUNNER_TEMP/cases.json" "$RUNNER_TEMP/opa.json"
           "$RUNNER_TEMP/shacl/bin/python" benchmarks/comparative/threshold-shacl.py "$RUNNER_TEMP/cases.json"
+      - name: Matched temporal governance evaluation
+        run: |
+          node benchmarks/comparative/governance.mjs "$RUNNER_TEMP/governance.json"
+          cat > "$RUNNER_TEMP/governance.rego" <<'REGO'
+          package governance
+          import rego.v1
+          outcomes := [decision(c) | some i; c := input[i]]
+          decision(c) := "INDETERMINATE" if { c.missing }
+          else := "INDETERMINATE" if { not c.actor }
+          else := "DENIED" if { not c.action }
+          else := "DENIED" if { c.at < 5 }
+          else := "DENIED" if { c.at > 20 }
+          else := "DENIED" if { c.revoked; c.at >= 15 }
+          else := "AUTHORIZED"
+          REGO
+          time "$(go env GOPATH)/bin/opa" eval -f json -d "$RUNNER_TEMP/governance.rego" -i "$RUNNER_TEMP/governance.json" 'data.governance.outcomes' > "$RUNNER_TEMP/governance-opa.json"
+          python3 -c 'import json,sys; c=json.load(open(sys.argv[1])); o=json.load(open(sys.argv[2]))["result"][0]["expressions"][0]["value"]; assert o==[x["expected"] for x in c]; print("OPA governance correct:",len(o))' "$RUNNER_TEMP/governance.json" "$RUNNER_TEMP/governance-opa.json"
