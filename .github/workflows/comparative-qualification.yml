@@ -66,3 +66,6 @@ jobs:
 
       - name: Matched authenticated evidence independence evaluation
         run: node benchmarks/comparative/authenticated-independence.mjs
+
+      - name: Matched correlated evidence calibration
+        run: node benchmarks/comparative/correlation.mjs
