@@ -282,6 +282,8 @@ function authorizationAppliesInTime(
   const revoked = parsedTime(authorization.revokedAt);
 
   if (actionTime === null) return "AUTHORIZATION_RECORD_INVALID";
+  const issued = parsedTime(authorization.issuedAt);
+  if (issued === null || actionTime < issued) return "NO_APPLICABLE_AUTHORIZATION";
   if (revoked !== null && actionTime >= revoked) return "AUTHORIZATION_REVOKED";
   if (until !== null && actionTime > until) return "AUTHORIZATION_EXPIRED";
   if (from !== null && actionTime < from) return "NO_APPLICABLE_AUTHORIZATION";
@@ -309,6 +311,7 @@ export function evaluateEDAuthorization(
 
   const denialReasons: EDAuthorizationReason[] = [];
   let unresolved = false;
+  const grants: EDAuthorizationDecision[] = [];
 
   for (const authorization of candidates) {
     const validation = validateEDAuthorizationRecord(authorization, resources);
@@ -321,10 +324,7 @@ export function evaluateEDAuthorization(
       unresolved = true;
       continue;
     }
-    if (authorization.status === "NOT_AUTHORIZED") {
-      denialReasons.push("MATCHED_DENIAL");
-      continue;
-    }
+
     if (authorization.status === "REVOKED") {
       denialReasons.push("AUTHORIZATION_REVOKED");
       continue;
@@ -357,7 +357,11 @@ export function evaluateEDAuthorization(
       continue;
     }
 
-    return {
+    if (authorization.status === "NOT_AUTHORIZED") {
+      denialReasons.push("MATCHED_DENIAL");
+      continue;
+    }
+    grants.push({
       status: "AUTHORIZED",
       authorizationId: authorization.id,
       reasons: [
@@ -366,9 +370,13 @@ export function evaluateEDAuthorization(
           : "MATCHED_ACTIVE_AUTHORIZATION",
       ],
       limitations: [...authorization.scope.limitationRefs],
-    };
+    });
   }
 
+  if (grants.length && denialReasons.includes("MATCHED_DENIAL")) {
+    return { status: "INDETERMINATE", authorizationId: null, reasons: ["MATCHED_DENIAL", "MATCHED_ACTIVE_AUTHORIZATION"], limitations: [] };
+  }
+  if (grants.length) return grants[0]!;
   if (denialReasons.includes("MATCHED_DENIAL")) {
     return {
       status: "DENIED",
