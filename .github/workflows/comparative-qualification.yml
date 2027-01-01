@@ -60,3 +60,6 @@ jobs:
           REGO
           time "$(go env GOPATH)/bin/opa" eval -f json -d "$RUNNER_TEMP/governance.rego" -i "$RUNNER_TEMP/governance.json" 'data.governance.outcomes' > "$RUNNER_TEMP/governance-opa.json"
           python3 -c 'import json,sys; c=json.load(open(sys.argv[1])); o=json.load(open(sys.argv[2]))["result"][0]["expressions"][0]["value"]; assert o==[x["expected"] for x in c]; print("OPA governance correct:",len(o))' "$RUNNER_TEMP/governance.json" "$RUNNER_TEMP/governance-opa.json"
+
+      - name: Matched synthetic evidence independence evaluation
+        run: node benchmarks/comparative/independence.mjs
