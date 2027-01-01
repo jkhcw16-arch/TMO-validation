@@ -93,3 +93,6 @@ jobs:
 
       - name: Epistemic lifecycle conservation regression
         run: node benchmarks/comparative/epistemic-lifecycle.mjs
+
+      - name: Epistemic resource conservation regression
+        run: node benchmarks/comparative/epistemic-resources.mjs
