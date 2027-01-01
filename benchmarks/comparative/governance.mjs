@@ -25,3 +25,8 @@ const probes=[
  ['duplicate-basis',[{...base,bases:[base.bases[0],base.bases[0]]}]]
 ];
 for(const [name,records] of probes)console.log(JSON.stringify({probe:name,decision:evaluateEDAuthorization(req,records,resources)}));
+
+const required=new Map([['retroactive-issuance','DENIED'],['grant-before-denial','INDETERMINATE'],['denial-before-grant','INDETERMINATE'],['missing-basis','INDETERMINATE']]);
+probes.push(['unrelated-denial',[base,{...deny,scope:{...deny.scope,actions:['DELETE']}}]],['future-denial',[base,{...deny,issuedAt:day(15)}]]);
+required.set('unrelated-denial','AUTHORIZED');required.set('future-denial','AUTHORIZED');
+for(const [name,records] of probes){if(!required.has(name))continue;const actual=evaluateEDAuthorization(req,records,resources).status;const expected=required.get(name);console.log(JSON.stringify({assertion:name,actual,expected,pass:actual===expected}));if(actual!==expected)process.exitCode=1;}
