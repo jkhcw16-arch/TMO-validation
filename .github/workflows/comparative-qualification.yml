@@ -90,3 +90,6 @@ jobs:
 
       - name: Epistemic discharge adversarial regression
         run: node benchmarks/comparative/epistemic-discharge.mjs
+
+      - name: Epistemic lifecycle conservation regression
+        run: node benchmarks/comparative/epistemic-lifecycle.mjs
