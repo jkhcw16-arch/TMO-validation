@@ -69,3 +69,6 @@ jobs:
 
       - name: Matched correlated evidence calibration
         run: node benchmarks/comparative/correlation.mjs
+
+      - name: Native epistemic corroboration regression
+        run: node benchmarks/comparative/native-epistemic.mjs
