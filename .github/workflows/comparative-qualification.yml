@@ -87,3 +87,6 @@ jobs:
 
       - name: Authenticated obligation replay regression
         run: node benchmarks/comparative/obligation-replay.mjs
+
+      - name: Epistemic discharge adversarial regression
+        run: node benchmarks/comparative/epistemic-discharge.mjs
