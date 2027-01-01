@@ -28,3 +28,5 @@ export * from "./epistemic-decision.js";
 export * from "./epistemic-obligations.js";
 
 export * from "./epistemic-obligation-replay.js";
+
+export * from "./epistemic-discharge.js";
