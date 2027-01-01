@@ -12,3 +12,21 @@ export function evaluateEpistemicDecision(records: readonly unknown[], key: KeyO
   unresolved.push("AUTHENTICATED_MODEL_BINDING");
   return { status: "INDETERMINATE" as const, corroboration, confidence, unresolved };
 }
+
+import { authenticateAuditPayload } from "./signed-audit.js";
+import { digest } from "./canonical.js";
+export function deriveEpistemicScores(records: readonly unknown[], key: KeyObject, context: EpistemicContext) {
+  const scores = new Map<string, number>();
+  let conflict = false;
+  for (const record of records) {
+    const a = authenticateAuditPayload(record,key);
+    if (!a || !a.payload || typeof a.payload !== "object") continue;
+    const p = a.payload as Record<string,unknown>;
+    if (p.matter !== context.matter || p.claim !== context.claim || typeof p.availableAt !== "number" || !Number.isFinite(p.availableAt) || p.availableAt > context.at || typeof p.origin !== "string" || !p.origin.trim()) continue;
+    if (p.support !== true || typeof p.score !== "number" || !Number.isFinite(p.score) || Math.abs(p.score)>10) { conflict=true; continue; }
+    if (scores.has(p.origin) && scores.get(p.origin)!==p.score) conflict=true;
+    scores.set(p.origin,p.score);
+  }
+  const entries = [...scores.entries()].sort(([a],[b])=>a<b?-1:a>b?1:0);
+  return { status: conflict || !entries.length ? "INDETERMINATE" as const : "DERIVED" as const, count: entries.length, sum: entries.reduce((s,[,v])=>s+v,0), populationDigest: conflict ? null : digest({context,entries}) };
+}
