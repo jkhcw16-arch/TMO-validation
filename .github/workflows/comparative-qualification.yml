@@ -37,3 +37,9 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/shacl"
           "$RUNNER_TEMP/shacl/bin/pip" install pyshacl==0.30.1
           "$RUNNER_TEMP/shacl/bin/pyshacl" --version
+      - name: Matched TMO OPA SHACL threshold evaluation
+        run: |
+          node benchmarks/comparative/threshold.mjs "$RUNNER_TEMP/cases.json"
+          time "$(go env GOPATH)/bin/opa" eval -f json -d benchmarks/comparative/threshold.rego -i "$RUNNER_TEMP/cases.json" 'data.comparative.outcomes' > "$RUNNER_TEMP/opa.json"
+          python3 -c 'import json,sys; c=json.load(open(sys.argv[1])); o=json.load(open(sys.argv[2]))["result"][0]["expressions"][0]["value"]; assert o==[x["expected"] for x in c]; print("OPA correct:",len(o))' "$RUNNER_TEMP/cases.json" "$RUNNER_TEMP/opa.json"
+          "$RUNNER_TEMP/shacl/bin/python" benchmarks/comparative/threshold-shacl.py "$RUNNER_TEMP/cases.json"
