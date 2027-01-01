@@ -45,3 +45,17 @@ export function evaluateAttestedEpistemicModel(records: readonly unknown[], evid
   if (confidence.status !== "SUPPORTED") unresolved.push("BOUNDED_MODEL_SUPPORT");
   return {status: unresolved.length ? "INDETERMINATE" as const : "SUPPORTED" as const, derived, corroboration, confidence, unresolved};
 }
+
+export function evaluatePolicyBoundEpistemicModel(records: readonly unknown[], evidenceKey: KeyObject, modelKey: KeyObject, policyKey: KeyObject, context: EpistemicContext, attestation: unknown, policy: unknown) {
+  const keys = [evidenceKey,modelKey,policyKey];
+  const reject = (reason: string) => ({status:"INDETERMINATE" as const, unresolved:[reason]});
+  try {
+    if (keys.some(k=>k.type!=="public" || k.asymmetricKeyType!=="ed25519")) return reject("INVALID_TRUST_KEY");
+    if (new Set(keys.map(k=>k.export({type:"spki",format:"der"}).toString("hex"))).size!==3) return reject("DISTINCT_TRUST_KEYS");
+    const p = authenticateAuditPayload(policy,policyKey)?.payload as Record<string,unknown> | undefined;
+    if (p?.kind!=="epistemic-policy-v1" || p.contextDigest!==digest(context) || typeof p.threshold!=="number" || !Number.isFinite(p.threshold) || p.threshold<=.5 || p.threshold>=1 || typeof p.issuedAt!=="number" || !Number.isFinite(p.issuedAt) || p.issuedAt>context.at) return reject("AUTHENTICATED_POLICY");
+    const a = authenticateAuditPayload(attestation,modelKey)?.payload as Record<string,unknown> | undefined;
+    if (a?.policyDigest!==digest(policy) || typeof a.issuedAt!=="number" || a.issuedAt<p.issuedAt) return reject("MODEL_POLICY_BINDING");
+    return evaluateAttestedEpistemicModel(records,evidenceKey,modelKey,context,attestation,p.threshold);
+  } catch { return reject("INVALID_EPISTEMIC_INPUT"); }
+}
