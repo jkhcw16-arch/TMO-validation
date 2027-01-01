@@ -18,3 +18,5 @@ export * from "./sqlite-audit-history.js";
 export * from "./audit-runtime-limits.js";
 export * from "./audit-runtime.js";
 export * from "./audit-runtime-writer.js";
+
+export * from "./epistemic-authorization.js";
