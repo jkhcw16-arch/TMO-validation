@@ -32,3 +32,5 @@ export * from "./epistemic-obligation-replay.js";
 export * from "./epistemic-discharge.js";
 
 export * from "./epistemic-lifecycle.js";
+
+export * from "./epistemic-resources.js";
