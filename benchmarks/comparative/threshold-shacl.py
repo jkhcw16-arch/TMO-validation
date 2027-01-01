@@ -8,14 +8,14 @@ for i,c in enumerate(cases):
  n=E[str(i)]
  g.add((n,RDF.type,E.Case))
  for k in ("measure","threshold","edge"): g.add((n,E[k],Literal(c[k])))
-shapes=Graph().parse(data="""@prefix sh: <http://www.w3.org/ns/shacl#> .
+shapes=Graph().parse(data='''@prefix sh: <http://www.w3.org/ns/shacl#> .
 @prefix e: <urn:comparison:> .
 e:Shape a sh:NodeShape ; sh:targetClass e:Case ;
  sh:sparql [ sh:select """SELECT $this WHERE {
  $this <urn:comparison:measure> ?m ; <urn:comparison:threshold> ?t ; <urn:comparison:edge> ?e .
  FILTER ((?m < ?t && ?e != 1) || (?m >= ?t && ?e != 0))
  }""" ] .
-""",format="turtle")
+''',format="turtle")
 start=time.perf_counter()
 _,report,_=validate(g,shacl_graph=shapes)
 ms=(time.perf_counter()-start)*1000
