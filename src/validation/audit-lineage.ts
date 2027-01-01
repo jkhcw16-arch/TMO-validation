@@ -10,6 +10,8 @@ export function appendAudit(chainId: string, sequence: number, previous: SignedA
 export function verifyLineage(records: readonly SignedAudit[], chainId: string, key: KeyObject, expectedHead: string): boolean {
   try {
     if (!chainId || !records.length || !/^[a-f0-9]{64}$/.test(expectedHead)) return false;
+    // A trusted terminal mismatch can reject immediately; a match never bypasses authentication.
+    if (digest(records[records.length - 1]) !== expectedHead) return false;
     let previous: string | null = null;
     for (let i = 0; i < records.length; i++) {
       const record = records[i];
