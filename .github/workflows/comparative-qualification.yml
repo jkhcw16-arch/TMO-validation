@@ -108,3 +108,6 @@ jobs:
 
       - name: Complementary role conservation regression
         run: node benchmarks/comparative/epistemic-roles.mjs
+
+      - name: Authenticated risk resource bounds regression
+        run: node benchmarks/comparative/epistemic-risk-resources.mjs
