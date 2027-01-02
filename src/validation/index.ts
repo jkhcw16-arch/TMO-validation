@@ -44,3 +44,5 @@ export * from "./epistemic-governance.js";
 export * from "./epistemic-roles.js";
 
 export * from "./epistemic-risk-resources.js";
+
+export * from "./epistemic-capacity.js";
