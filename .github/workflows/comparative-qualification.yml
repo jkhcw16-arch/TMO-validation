@@ -129,3 +129,6 @@ jobs:
 
       - name: Multi-period five-domain optimization continuity
         run: node benchmarks/comparative/epistemic-optimization-continuity.mjs
+
+      - name: Transactional optimization storage qualification
+        run: node benchmarks/comparative/epistemic-optimization-store.mjs
