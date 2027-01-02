@@ -123,3 +123,6 @@ jobs:
 
       - name: Independently derived protective optimization regression
         run: node benchmarks/comparative/epistemic-optimization-derived.mjs
+
+      - name: Authenticated derived optimization replay regression
+        run: node benchmarks/comparative/epistemic-optimization-replay.mjs
