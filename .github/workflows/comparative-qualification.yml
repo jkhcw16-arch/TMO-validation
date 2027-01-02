@@ -120,3 +120,6 @@ jobs:
 
       - name: Authenticated protective optimization regression
         run: node benchmarks/comparative/epistemic-optimization-auth.mjs
+
+      - name: Independently derived protective optimization regression
+        run: node benchmarks/comparative/epistemic-optimization-derived.mjs
