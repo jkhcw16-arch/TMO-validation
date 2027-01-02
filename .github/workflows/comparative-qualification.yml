@@ -126,3 +126,6 @@ jobs:
 
       - name: Authenticated derived optimization replay regression
         run: node benchmarks/comparative/epistemic-optimization-replay.mjs
+
+      - name: Multi-period five-domain optimization continuity
+        run: node benchmarks/comparative/epistemic-optimization-continuity.mjs
