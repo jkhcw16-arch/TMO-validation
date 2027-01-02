@@ -46,7 +46,13 @@ export class SqliteOptimizationHistory {
  if(this.verify(next,t,head).status!=="VERIFIED")throw new Error("Invalid replay");
  attempted=true;
  this.db.prepare("INSERT INTO optimization_history(chain_id,sequence,record,snapshot) VALUES(?,?,?,?)").run(t.chainId,h.records.length,rs,ss);
- if(this.verify(this.read(t.chainId),t,head).status!=="VERIFIED")throw new Error("Readback failed");
+ // The write lock excludes competing writers. Compare the complete bounded,
+ // canonical readback with the exact history already independently verified.
+ // No cross-transaction cache or trusted database flag is used.
+ const stored=this.read(t.chainId);
+ if(stored.records.length!==next.records.length||stored.snapshots.length!==next.snapshots.length||
+ stored.records.some((v,i)=>canonicalize(v)!==canonicalize(next.records[i]))||
+ stored.snapshots.some((v,i)=>canonicalize(v)!==canonicalize(next.snapshots[i])))throw new Error("Readback failed");
  this.db.exec("COMMIT");
  return {status:"PERSISTED" as const,head};
  }catch(e){this.db.exec("ROLLBACK");throw e;}
