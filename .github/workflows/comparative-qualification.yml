@@ -132,3 +132,6 @@ jobs:
 
       - name: Transactional optimization storage qualification
         run: node benchmarks/comparative/epistemic-optimization-store.mjs
+
+      - name: Concurrent optimization writers and crash rollback
+        run: node benchmarks/comparative/epistemic-optimization-stress.mjs
