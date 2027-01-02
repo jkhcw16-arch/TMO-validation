@@ -40,3 +40,5 @@ export * from "./epistemic-resource-time.js";
 export * from "./epistemic-resource-replay.js";
 
 export * from "./epistemic-governance.js";
+
+export * from "./epistemic-roles.js";
