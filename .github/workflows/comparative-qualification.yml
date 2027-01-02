@@ -114,3 +114,6 @@ jobs:
 
       - name: Authenticated capacity restoration regression
         run: node benchmarks/comparative/epistemic-capacity.mjs
+
+      - name: Exact protective resource optimization regression
+        run: node benchmarks/comparative/epistemic-optimization.mjs
