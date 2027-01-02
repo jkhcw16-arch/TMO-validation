@@ -102,3 +102,6 @@ jobs:
 
       - name: Authenticated resource lifecycle replay regression
         run: node benchmarks/comparative/epistemic-resource-replay.mjs
+
+      - name: Dynamic prime-indexed governance regression
+        run: node benchmarks/comparative/epistemic-governance.mjs
