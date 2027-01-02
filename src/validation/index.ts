@@ -46,3 +46,5 @@ export * from "./epistemic-roles.js";
 export * from "./epistemic-risk-resources.js";
 
 export * from "./epistemic-capacity.js";
+
+export * from "./epistemic-optimization.js";
