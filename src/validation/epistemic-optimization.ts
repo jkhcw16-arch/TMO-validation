@@ -27,7 +27,13 @@ export function optimizeProtectiveResources(domains:readonly ProtectiveDomain[],
  let best:State|undefined,spent=0;
  for(const [cost,s] of states)if(!best||s.benefit>best.benefit||(s.benefit===best.benefit&&cost<spent)){best=s;spent=cost;}
  if(!best)return reject;
- const allocation=ds.map((d,i)=>({...d,allocated:best!.allocation[i],unmet:d.required-best!.allocation[i]}));
+ if(best.allocation.length!==ds.length)return reject;
+ const allocation=[];
+ for(const [i,d] of ds.entries()){
+ const x=best.allocation[i];
+ if(x===undefined||!Number.isSafeInteger(x)||x<d.minimum||x>Math.min(d.required,d.available))return reject;
+ allocation.push({...d,allocated:x,unmet:d.required-x});
+ }
  return {status:"OPTIMAL" as const,budget,spent,weightedUnmet:allocation.reduce((s,d)=>s+d.unmet*d.weight,0),allocation,dischargeAuthorized:false,authorization:"NOT_ESTABLISHED" as const};
  }catch{return reject;}
 }
