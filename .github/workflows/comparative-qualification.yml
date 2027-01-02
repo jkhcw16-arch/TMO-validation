@@ -105,3 +105,6 @@ jobs:
 
       - name: Dynamic prime-indexed governance regression
         run: node benchmarks/comparative/epistemic-governance.mjs
+
+      - name: Complementary role conservation regression
+        run: node benchmarks/comparative/epistemic-roles.mjs
