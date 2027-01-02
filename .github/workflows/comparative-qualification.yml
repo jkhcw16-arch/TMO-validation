@@ -135,3 +135,6 @@ jobs:
 
       - name: Concurrent optimization writers and crash rollback
         run: node benchmarks/comparative/epistemic-optimization-stress.mjs
+
+      - name: Optimization persistence performance and storage bounds
+        run: node benchmarks/comparative/epistemic-optimization-performance.mjs
