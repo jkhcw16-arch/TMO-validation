@@ -138,3 +138,6 @@ jobs:
 
       - name: Optimization persistence performance and storage bounds
         run: node benchmarks/comparative/epistemic-optimization-performance.mjs
+
+      - name: Independent optimization checkpoint recovery
+        run: node benchmarks/comparative/epistemic-optimization-checkpoint.mjs
