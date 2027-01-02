@@ -54,3 +54,5 @@ export * from "./epistemic-optimization-auth.js";
 export * from "./epistemic-optimization-derived.js";
 
 export * from "./epistemic-optimization-replay.js";
+
+export * from "./epistemic-optimization-store.js";
