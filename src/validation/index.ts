@@ -56,3 +56,5 @@ export * from "./epistemic-optimization-derived.js";
 export * from "./epistemic-optimization-replay.js";
 
 export * from "./epistemic-optimization-store.js";
+
+export * from "./epistemic-optimization-checkpoint.js";
