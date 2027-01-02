@@ -117,3 +117,6 @@ jobs:
 
       - name: Exact protective resource optimization regression
         run: node benchmarks/comparative/epistemic-optimization.mjs
+
+      - name: Authenticated protective optimization regression
+        run: node benchmarks/comparative/epistemic-optimization-auth.mjs
