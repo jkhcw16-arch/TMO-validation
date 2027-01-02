@@ -111,3 +111,6 @@ jobs:
 
       - name: Authenticated risk resource bounds regression
         run: node benchmarks/comparative/epistemic-risk-resources.mjs
+
+      - name: Authenticated capacity restoration regression
+        run: node benchmarks/comparative/epistemic-capacity.mjs
